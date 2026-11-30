@@ -1,0 +1,86 @@
+// Pin the browser client. The page holds the temporary sign-in session only in memory.
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.2?bundle'
+
+const form = document.querySelector('#login')
+const consent = document.querySelector('#consent')
+const status = document.querySelector('#status')
+const submit = form.querySelector('button')
+const buttons = consent.querySelectorAll('button')
+const authorizationId = new URL(location.href).searchParams.get('authorization_id')
+
+async function initialize() {
+  const { projectUrl, publishableKey, chatgptCallback } = await import('./config.js')
+  const callback = new URL(chatgptCallback)
+  if (callback.origin !== 'https://chatgpt.com' || callback.search || callback.hash ||
+      !/^\/(connector_platform_oauth_redirect|connector\/oauth\/[A-Za-z0-9_-]+)$/.test(callback.pathname)) {
+    throw new Error('Invalid ChatGPT callback')
+  }
+  if (!authorizationId || !/^[0-9a-f-]{36}$/i.test(authorizationId)) {
+    throw new Error('Missing authorization request')
+  }
+  const supabase = createClient(projectUrl, publishableKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  })
+
+  function returnToChatGPT(url) {
+    const redirect = new URL(url)
+    if (redirect.origin !== callback.origin || redirect.pathname !== callback.pathname) {
+      throw new Error('Unexpected callback')
+    }
+    location.replace(redirect.href)
+  }
+
+  form.hidden = false
+  status.textContent = '请用番茄钟 App 中的同步账号登录。'
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    submit.disabled = true
+    try {
+      const inputs = new FormData(form)
+      const { data: auth, error: signInError } = await supabase.auth.signInWithPassword({
+        email: String(inputs.get('email')).trim(),
+        password: String(inputs.get('password')),
+      })
+      form.elements.namedItem('password').value = ''
+      if (signInError) {
+        status.textContent = '登录失败。请检查账号、密码和邮箱确认状态。'
+        return
+      }
+      const { data, error } = await supabase.auth.oauth.getAuthorizationDetails(authorizationId)
+      if (error) throw error
+      if (!('authorization_id' in data)) {
+        returnToChatGPT(data.redirect_url)
+        return
+      }
+      if (data.redirect_uri !== callback.href) throw new Error('Unrecognized redirect')
+      document.querySelector('#account').textContent = `当前账号 ${auth.user.email ?? ''}`
+      form.hidden = true
+      consent.hidden = false
+      status.textContent = '请确认是否允许 ChatGPT 读取此账号的专注数据。'
+    } catch {
+      status.textContent = '授权请求无效。请回到 ChatGPT 重新发起连接。'
+    } finally {
+      submit.disabled = false
+    }
+  })
+
+  for (const button of buttons) {
+    button.addEventListener('click', async () => {
+      buttons.forEach((item) => { item.disabled = true })
+      try {
+        const { data, error } = button.id === 'allow'
+          ? await supabase.auth.oauth.approveAuthorization(authorizationId, { skipBrowserRedirect: true })
+          : await supabase.auth.oauth.denyAuthorization(authorizationId, { skipBrowserRedirect: true })
+        if (error) throw error
+        returnToChatGPT(data.redirect_url)
+      } catch {
+        status.textContent = '暂时无法完成授权，请重试。'
+        buttons.forEach((item) => { item.disabled = false })
+      }
+    })
+  }
+}
+
+initialize().catch(() => {
+  status.textContent = '授权入口尚未配置，或请求已失效。请从 ChatGPT 重新进入。'
+})

@@ -72,6 +72,7 @@ gradle :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 | Build environment, signing, and GitHub Actions | [Android build and release guide](android/README.md) |
 | Email auth, RLS, sync testing, and a private music library | [Supabase setup guide](supabase/README.md) |
 | Contributions and checks | [Contributing](CONTRIBUTING.md) |
+| Read-only focus data in ChatGPT | [MCP setup](supabase/MCP.zh-CN.md) |
 | License | [MIT](LICENSE) |
 
 The earlier React Native and Expo source remains in the repository as a historical reference.

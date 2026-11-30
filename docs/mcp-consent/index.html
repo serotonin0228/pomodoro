@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light dark">
+  <title>授权 ChatGPT 查看专注记录</title>
+  <script type="module" src="./consent.js"></script>
+  <style>
+    body { font: 1rem/1.6 system-ui, sans-serif; margin: 0; padding: 2rem 1rem; }
+    main { max-width: 32rem; margin: auto; }
+    h1 { font-size: 1.55rem; }
+    label { display: block; margin: .8rem 0; }
+    input { box-sizing: border-box; display: block; font: inherit; width: 100%; padding: .6rem; }
+    button { font: inherit; border: 0; padding: .6rem 1rem; border-radius: .6rem; cursor: pointer; }
+    button[type=submit], #allow { background: #1763c9; color: white; }
+    button:disabled { opacity: .65; cursor: default; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>授权 ChatGPT 查看专注记录</h1>
+    <p>连接后，ChatGPT 可以读取此番茄钟账号保存的专注历史和统计。开始、暂停、继续和结束计时都由你在番茄钟里操作。</p>
+    <p id="status" role="status" aria-live="polite">正在加载授权请求。</p>
+    <form id="login" hidden>
+      <label>番茄钟账号 <input name="email" type="email" autocomplete="username" required></label>
+      <label>密码 <input name="password" type="password" autocomplete="current-password" required></label>
+      <button type="submit">登录并查看授权请求</button>
+    </form>
+    <section id="consent" hidden>
+      <p id="account"></p>
+      <button id="allow" type="button">允许读取</button>
+      <button id="deny" type="button">拒绝</button>
+    </section>
+  </main>
+</body>
+</html>

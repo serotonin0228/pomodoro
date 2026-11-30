@@ -18,7 +18,7 @@ alter table public.music_tracks enable row level security;
 revoke all on public.music_tracks from public, anon, authenticated;
 grant select on public.music_tracks to authenticated;
 create policy "Read own enabled music" on public.music_tracks for select to authenticated
-  using ((select auth.uid()) = user_id and enabled);
+  using ((select auth.uid()) = user_id and enabled and (select auth.jwt()->>'client_id') is null);
 create function public.version_music_track() returns trigger
 language plpgsql security invoker set search_path = '' as $$
 begin

@@ -72,6 +72,7 @@ gradle :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 | 编译环境、签名、GitHub Actions 发布 | [Android 构建与发布](android/README.md) |
 | 邮箱 Auth、RLS、同步验证、私有曲库 | [Supabase 接入指南](supabase/README.zh-CN.md) |
 | 提交贡献与验证改动 | [贡献指南](CONTRIBUTING.md) |
+| ChatGPT 只读 MCP | [接入专注数据](supabase/MCP.zh-CN.md) |
 | 许可 | [MIT](LICENSE) |
 
 仓库也保留了早期的 React Native 和 Expo 源码，供历史参考。

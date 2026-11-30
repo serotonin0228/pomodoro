@@ -57,3 +57,7 @@ assets/audio/*.wav
 /assets/audio/fresh-air.mp3
 /assets/audio/no-worries.mp3
 /assets/audio/ocean-waves.mp3
+
+# Supabase CLI state and local OAuth consent configuration
+/supabase/.temp/
+/docs/mcp-consent/config.js

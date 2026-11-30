@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict'
+import { type Session, summarize, validateRange } from './history.ts'
+
+Deno.test('summary clips spans and counts overlapping focus time once', () => {
+  const sessions: Session[] = [
+    { mode: 'countdown', start: 0, end: 2000, seconds: 2, segments: [{ start: 0, end: 2000 }] },
+    { mode: 'stopwatch', start: 1500, end: 4000, seconds: 2, segments: [{ start: 1500, end: 4000 }] },
+    { mode: 'countdown', start: 5000, end: 8000, seconds: 3, segments: [{ start: 5000, end: 8000 }] },
+  ]
+  assert.deepEqual(summarize(sessions, { start: 1000, end: 6000 }), {
+    focusSeconds: 4,
+    completedSessions: 3,
+    countdownSessions: 2,
+    stopwatchSessions: 1,
+  })
+})
+
+Deno.test('range accepts explicit offsets and rejects backward or oversized windows', () => {
+  assert.deepEqual(validateRange('2026-11-29T00:00:00+08:00', '2026-11-30T00:00:00+08:00'), {
+    start: Date.parse('2026-11-28T16:00:00Z'),
+    end: Date.parse('2026-11-29T16:00:00Z'),
+  })
+  assert.equal(validateRange('2026-11-30T00:00:00Z', '2026-11-29T00:00:00Z'), null)
+  assert.equal(validateRange('2024-01-01T00:00:00Z', '2026-01-01T00:00:00Z'), null)
+})
