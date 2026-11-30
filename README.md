@@ -16,14 +16,14 @@
 
 Download the signed **arm64-v8a** APK from [GitHub Releases](https://github.com/serotonin0228/pomodoro/releases/latest). It supports ARM64 phones and tablets running Android 8.0 (API 26) or later. Android may ask you to allow the browser or file manager to install the APK.
 
-To migrate from v1.3.4 or earlier, let the old app finish syncing before manually installing v1.4.0 or later. **Pomodoro (new)** can be installed alongside the old app. Sign in to the same account and check your focus records before deciding whether to remove the old app. Sync any local-only records from the old app first.
+To migrate from v1.3.4 or earlier, let the old app finish syncing before manually installing v1.4.0 or later. The two versions can be installed side by side. Sign in to the same account and check your focus records before deciding whether to remove the old app. Sync any local-only records from the old app first.
 
 From v1.4.0 onward, use **Settings → About → Check for updates** to install later releases in place. Android may ask you to grant Pomodoro installation permission the first time.
 
 ## Focus timer
 
 - **Countdown and stopwatch.** Set the focus duration, short and long breaks, and sessions per round. Start the next phase automatically if you prefer.
-- **Focus tags.** Create or select an optional tag for your session, then see time by tag in statistics.
+- **Focus projects.** Create or select an optional project for your session, then see time by project in statistics.
 - **Background timer and notifications.** Pause, resume, or end a session from the notification shade. The running notification shows the current time and requests Android Live Updates on compatible devices. Chip and Super Island presentation depends on the device.
 - **App limits.** Run an optional blocklist or allowlist during active focus sessions. Grant Android accessibility access when prompted. Opening a restricted app during focus attempts to return you to the timer.
 

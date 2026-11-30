@@ -381,7 +381,7 @@ fun StatsScreen(controller: WorkspaceController, now: Long, scrollBehavior: Scro
 
 @Composable
 private fun FocusTagChart(totals: List<FocusTagTotal>, english: Boolean, duration: (Long) -> String) {
-    val title = if (english) "Focus by tag" else "专注时长分布"
+    val title = if (english) "Focus by project" else "项目时长分布"
     val total = totals.sumOf { it.milliseconds }
     val primary = colorScheme.primary
     val neutral = colorScheme.onSurfaceVariantSummary
@@ -407,7 +407,7 @@ private fun FocusTagChart(totals: List<FocusTagTotal>, english: Boolean, duratio
             totals.forEachIndexed { index, item ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(Modifier.size(10.dp).background(colors[index], CircleShape))
-                    Text(item.tag ?: if (english) "Untagged" else "无标签", modifier = Modifier.weight(1f), fontSize = 14.sp)
+                    Text(item.tag ?: if (english) "No project" else "未归类", modifier = Modifier.weight(1f), fontSize = 14.sp)
                     Text(duration(item.milliseconds / 1_000), color = colorScheme.onSurfaceVariantSummary, fontSize = 13.sp)
                 }
             }
