@@ -12,6 +12,7 @@ import com.pomodorotimer.app.domain.ThemeMode
 import com.pomodorotimer.app.domain.TimerSession
 import com.pomodorotimer.app.domain.TimerStatus
 import com.pomodorotimer.app.domain.Language
+import com.pomodorotimer.app.domain.normalizeFocusTag
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -31,6 +32,7 @@ object StateCodec {
         put("segments", segmentsToJson(state.segments))
         put("round", state.round)
         put("updatedAt", state.updatedAt)
+        put("focusTags", JSONArray(state.focusTags))
     }.toString()
 
     fun decode(text: String): AppState? = runCatching {
@@ -42,6 +44,10 @@ object StateCodec {
             segments = root.optJSONArray("segments").toSegments(),
             round = root.optInt("round", 0),
             updatedAt = root.optLong("updatedAt", 0L),
+            focusTags = root.optJSONArray("focusTags")?.let { tags ->
+                (0 until tags.length()).mapNotNull { (tags.opt(it) as? String)?.let(::normalizeFocusTag) }
+                    .distinct().sorted()
+            }.orEmpty(),
         )
     }.getOrNull()
 
@@ -57,6 +63,7 @@ object StateCodec {
         put("startedAt", t.startedAt ?: JSONObject.NULL)
         put("createdAt", t.createdAt)
         put("device", t.device)
+        t.focusTag?.let { put("focusTag", it) }
     }
 
     private fun timerFromJson(o: JSONObject) = TimerSession(
@@ -74,6 +81,7 @@ object StateCodec {
         startedAt = if (o.isNull("startedAt")) null else o.optLong("startedAt"),
         createdAt = o.optLong("createdAt", 0),
         device = o.optString("device"),
+        focusTag = (o.opt("focusTag") as? String)?.let(::normalizeFocusTag),
     )
 
     // ------------------------------------------------------------ records
@@ -86,6 +94,7 @@ object StateCodec {
         put("seconds", r.seconds)
         put("segments", segmentsToJson(r.segments))
         if (r.deleted) put("deleted", true)
+        r.focusTag?.let { put("focusTag", it) }
     }
 
     private fun recordFromJson(o: JSONObject) = FocusRecord(
@@ -96,6 +105,7 @@ object StateCodec {
         seconds = o.optLong("seconds"),
         segments = o.optJSONArray("segments").toSegments(),
         deleted = o.optBoolean("deleted", false),
+        focusTag = (o.opt("focusTag") as? String)?.let(::normalizeFocusTag),
     )
 
     // ------------------------------------------------------------ segments

@@ -10,6 +10,7 @@ const sessionsSchema = z.array(interval.extend({
   seconds: z.int().nonnegative(),
   mode: z.enum(['countdown', 'stopwatch']),
   segments: z.array(interval),
+  focusTag: z.string().nullish(),
 }))
 const timeInput = {
   start: z.iso.datetime({ offset: true }).describe('Inclusive start as ISO 8601 with a timezone offset.'),
@@ -55,7 +56,7 @@ const handler = pipeline([
     server.registerTool('summarize_focus', {
       ...readOnly,
       title: 'Focus summary',
-      description: 'Summarize the signed-in Pomodoro account’s saved focus time and completed session counts in a date range. Overlapping time is counted once. Sessions still in progress are excluded.',
+      description: 'Summarize saved focus time, completed session counts, and time grouped by user-defined focus tag in a date range. A null tag means untagged focus. Overlapping time is counted once. Sessions still in progress are excluded.',
       inputSchema: z.object(timeInput),
     }, async ({ start, end }) => {
       const { range, sessions } = await load(start, end)
@@ -65,7 +66,7 @@ const handler = pipeline([
     server.registerTool('list_focus_sessions', {
       ...readOnly,
       title: 'Saved focus sessions',
-      description: 'List the signed-in Pomodoro account’s saved focus sessions, newest first, within a date range.',
+      description: 'List the signed-in Pomodoro account’s saved focus sessions, newest first, including their optional focus tags.',
       inputSchema: z.object({
         ...timeInput,
         limit: z.int().min(1).max(100).default(25),
@@ -81,6 +82,7 @@ const handler = pipeline([
           endedAt: new Date(session.end).toISOString(),
           focusSeconds: session.seconds,
           mode: session.mode,
+          focusTag: session.focusTag ?? null,
         })),
         nextOffset: offset + page.length < sessions.length ? offset + page.length : null,
       })

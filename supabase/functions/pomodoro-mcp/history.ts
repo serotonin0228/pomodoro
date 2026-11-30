@@ -3,6 +3,7 @@ export type Session = Interval & {
   seconds: number
   mode: 'countdown' | 'stopwatch'
   segments: Interval[]
+  focusTag?: string | null
 }
 
 export function validateRange(start: string, end: string): Interval | null {
@@ -14,15 +15,18 @@ export function validateRange(start: string, end: string): Interval | null {
 }
 
 export function summarize(sessions: Session[], range: Interval) {
-  const spans = sessions.flatMap(({ segments }) => segments.map(({ start, end }) => ({
-    start: Math.max(range.start, start), end: Math.min(range.end, end),
+  const spans = sessions.flatMap(({ segments, focusTag }) => segments.map(({ start, end }) => ({
+    start: Math.max(range.start, start), end: Math.min(range.end, end), tag: focusTag ?? null,
   }))).filter(({ start, end }) => end > start)
-  spans.sort((a, b) => a.start - b.start || a.end - b.end)
+  spans.sort((a, b) => a.start - b.start || compareTags(a.tag, b.tag) || a.end - b.end)
+  const tags = new Map<string | null, number>()
   let milliseconds = 0
   let frontier = range.start
-  for (const { start, end } of spans) {
+  for (const { start, end, tag } of spans) {
     if (end > frontier) {
-      milliseconds += end - Math.max(frontier, start)
+      const contribution = end - Math.max(frontier, start)
+      milliseconds += contribution
+      tags.set(tag, (tags.get(tag) ?? 0) + contribution)
       frontier = end
     }
   }
@@ -32,5 +36,14 @@ export function summarize(sessions: Session[], range: Interval) {
     completedSessions: sessions.length,
     countdownSessions,
     stopwatchSessions: sessions.length - countdownSessions,
+    focusByTag: [...tags].sort(([a, x], [b, y]) => y - x || compareTags(a, b))
+      .map(([tag, milliseconds]) => ({ tag, focusSeconds: milliseconds / 1_000 })),
   }
+}
+
+function compareTags(a: string | null, b: string | null): number {
+  if (a === b) return 0
+  if (a === null) return 1
+  if (b === null) return -1
+  return a < b ? -1 : 1
 }

@@ -3,14 +3,18 @@ package com.pomodorotimer.app.domain
 /** Preserve both histories; keep the most recently changed timer/settings as a consistent unit. */
 fun mergeWorkspace(local: AppState, remote: AppState, allowPristine: Boolean = true): AppState {
     val pristine = allowPristine && local.records.isEmpty() && local.settings == Settings.Default &&
-        local.timer.status == TimerStatus.IDLE && local.timer.mode == Mode.COUNTDOWN && local.round == 0 && local.segments.isEmpty()
+        local.timer.status == TimerStatus.IDLE && local.timer.mode == Mode.COUNTDOWN && local.round == 0 &&
+        local.segments.isEmpty() && local.focusTags.isEmpty()
     val base = if (pristine || remote.updatedAt > local.updatedAt) remote else local
-    return base.copy(records = mergeRecords(local.records, remote.records))
+    return base.copy(records = mergeRecords(local.records, remote.records), focusTags = mergeFocusTags(local, remote))
 }
 
 /** Local edits made since the last acknowledged revision win, while both histories survive. */
 fun mergePendingWorkspace(local: AppState, remote: AppState): AppState =
-    local.copy(records = mergeRecords(local.records, remote.records))
+    local.copy(records = mergeRecords(local.records, remote.records), focusTags = mergeFocusTags(local, remote))
+
+private fun mergeFocusTags(local: AppState, remote: AppState): List<String> =
+    (local.focusTags + remote.focusTags).distinct().sorted()
 
 /** An active session belongs to exactly one device. Older sessions without an owner stay usable. */
 fun isForeignActive(timer: TimerSession, device: String): Boolean =
@@ -27,6 +31,7 @@ fun mergeRemoteTimer(local: AppState, remote: AppState, keepLocalSettings: Boole
     } else local.records
     return remote.copy(
         records = mergeRecords(localRecords, remote.records),
+        focusTags = mergeFocusTags(local, remote),
         settings = if (keepLocalSettings) local.settings else remote.settings,
         updatedAt = if (keepLocalSettings) maxOf(local.updatedAt, remote.updatedAt) else remote.updatedAt,
     )

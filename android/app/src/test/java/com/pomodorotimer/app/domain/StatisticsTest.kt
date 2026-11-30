@@ -11,6 +11,19 @@ class StatisticsTest {
     private fun record(id: String, start: Long, end: Long, deleted: Boolean = false) =
         FocusRecord(id, Mode.COUNTDOWN, start, end, (end - start) / 1000, listOf(Segment(start, end)), deleted)
 
+    @Test fun tagTotalsClipToSelectedDatesAndDoNotDoubleCount() {
+        val records = listOf(
+            record("a", at(1, 23), at(2, 2)).copy(focusTag = "哲学"),
+            record("b", at(2, 1), at(2, 3)).copy(focusTag = "英语"),
+            record("c", at(2, 3), at(2, 4)),
+            record("deleted", at(2, 4), at(2, 6), true).copy(focusTag = "运动"),
+        )
+        assertEquals(
+            listOf(FocusTagTotal("哲学", 7_200_000), FocusTagTotal("英语", 3_600_000), FocusTagTotal(null, 3_600_000)),
+            focusTagTotals(records, listOf(LocalDate.of(2026, 1, 2)), zone),
+        )
+    }
+
     @Test fun calendarRangesCrossYearAndRespectLeapYear() {
         val today = LocalDate.of(2024, 1, 1)
         assertEquals(LocalDate.of(2023, 12, 25), statisticsDays(today, StatisticsPeriod.WEEK, -1).first())

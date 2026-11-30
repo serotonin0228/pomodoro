@@ -1,6 +1,7 @@
 package com.pomodorotimer.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -72,6 +73,7 @@ fun StatsScreen(controller: WorkspaceController, now: Long, scrollBehavior: Scro
     val byHour = custom == null && period == StatisticsPeriod.DAY
     val totals = remember(state.records) { dailyTotals(state.records) }
     val records = remember(state.records, days) { recordsInDays(state.records, days).sortedByDescending { it.start } }
+    val tagTotals = remember(records, days) { focusTagTotals(records, days) }
     val hours = remember(state.records, days) { hourlyTotals(state.records, days) }
     val seconds = days.sumOf { totals[it.toString()] ?: 0L }
     val previous = remember(today, period, offset, custom) {
@@ -220,6 +222,9 @@ fun StatsScreen(controller: WorkspaceController, now: Long, scrollBehavior: Scro
                     }
                 }
             }
+            if (tagTotals.any { it.tag != null }) item {
+                FocusTagChart(tagTotals, en, ::duration)
+            }
             item {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(20.dp)) {
@@ -311,6 +316,10 @@ fun StatsScreen(controller: WorkspaceController, now: Long, scrollBehavior: Scro
                                     Text(if (record.mode == Mode.COUNTDOWN) text.filterCountdown else text.filterStopwatch, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                                     Spacer(Modifier.height(5.dp))
                                     Text(Instant.ofEpochMilli(record.start).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")), fontSize = 12.sp, color = colorScheme.onSurfaceVariantSummary)
+                                    record.focusTag?.let { tag ->
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(tag, fontSize = 12.sp, color = colorScheme.primary)
+                                    }
                                 }
                                 Text(duration(record.seconds), fontSize = 14.sp, fontWeight = FontWeight.Medium)
                                 IconButton(onClick = { deletingRecord = record }, modifier = Modifier.size(44.dp)) {
@@ -366,6 +375,42 @@ fun StatsScreen(controller: WorkspaceController, now: Long, scrollBehavior: Scro
                 deletingRecord = null
             }, modifier = Modifier.fillMaxWidth())
             TextButton(text = if (en) "Cancel" else "取消", onClick = { deletingRecord = null }, modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun FocusTagChart(totals: List<FocusTagTotal>, english: Boolean, duration: (Long) -> String) {
+    val title = if (english) "Focus by tag" else "专注时长分布"
+    val total = totals.sumOf { it.milliseconds }
+    val primary = colorScheme.primary
+    val neutral = colorScheme.onSurfaceVariantSummary
+    val colors = totals.mapIndexed { index, item ->
+        when {
+            item.tag == null -> neutral
+            index == 0 -> primary
+            else -> Color.hsl((210f + index * 137.508f) % 360f, 0.56f, 0.53f)
+        }
+    }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Canvas(Modifier.align(Alignment.CenterHorizontally).size(144.dp)) {
+                var angle = -90f
+                totals.forEachIndexed { index, item ->
+                    val sweep = if (index == totals.lastIndex) 270f - angle
+                    else (360.0 * item.milliseconds / total).toFloat()
+                    drawArc(colors[index], angle, sweep, useCenter = true)
+                    angle += sweep
+                }
+            }
+            totals.forEachIndexed { index, item ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.size(10.dp).background(colors[index], CircleShape))
+                    Text(item.tag ?: if (english) "Untagged" else "无标签", modifier = Modifier.weight(1f), fontSize = 14.sp)
+                    Text(duration(item.milliseconds / 1_000), color = colorScheme.onSurfaceVariantSummary, fontSize = 13.sp)
+                }
+            }
         }
     }
 }

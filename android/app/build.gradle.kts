@@ -12,8 +12,8 @@ android {
         applicationId = "com.pomodorotimer.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 42
-        versionName = "1.3.4"
+        versionCode = 43
+        versionName = "1.4.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

@@ -37,12 +37,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pomodorotimer.app.data.MusicRepository
 import com.pomodorotimer.app.data.MusicDownloads
 import com.pomodorotimer.app.service.MusicPlayback
 import com.pomodorotimer.app.domain.Mode
+import com.pomodorotimer.app.domain.Language
+import com.pomodorotimer.app.domain.MAX_FOCUS_TAG_LENGTH
+import com.pomodorotimer.app.domain.normalizeFocusTag
 import com.pomodorotimer.app.domain.Phase
 import com.pomodorotimer.app.domain.TimerStatus
 import com.pomodorotimer.app.domain.clock
@@ -62,6 +66,7 @@ import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.window.WindowDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -86,12 +91,15 @@ fun TimerScreen(
     val track = queue?.titles?.getOrNull(MusicRepository.startIndex(queue, state.settings.musicTrackId))
     var confirmingEnd by remember { mutableStateOf(false) }
     var showingMusic by remember { mutableStateOf(false) }
+    var showingTags by remember(controller.account, timer.id) { mutableStateOf(false) }
     var takeoverBusy by remember { mutableStateOf(false) }
     var takeoverError by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     val observed = elapsed(timer, now)
     val canDiscard = timer.phase == Phase.FOCUS && observed <= 300
+    val english = state.settings.language == Language.EN
+    val canPickTag = timer.phase == Phase.FOCUS && timer.status == TimerStatus.IDLE
 
     Box(
         modifier = Modifier.fillMaxSize().padding(padding),
@@ -135,7 +143,19 @@ fun TimerScreen(
                         }
                     }
                 }
-                Spacer(Modifier.height(42.dp))
+                Box(Modifier.height(42.dp).widthIn(max = 240.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    if (canPickTag) {
+                        Button(onClick = { showingTags = true }) {
+                            Text(timer.focusTag ?: if (english) "Focus tag" else "专注标签",
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    } else if (timer.phase == Phase.FOCUS) {
+                        timer.focusTag?.let { tag ->
+                            Text(tag, color = colorScheme.onSurfaceVariantSummary,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
                 Button(
                     onClick = {
                         if (controller.isRemoteActive) {
@@ -167,6 +187,16 @@ fun TimerScreen(
                 }
                 Spacer(Modifier.height(8.dp))
             }
+    }
+
+    if (showingTags && canPickTag) {
+        FocusTagDialog(
+            tags = state.focusTags,
+            selected = timer.focusTag,
+            english = english,
+            onSelect = { if (controller.selectFocusTag(it)) showingTags = false },
+            onDismiss = { showingTags = false },
+        )
     }
 
     WindowDialog(show = takeoverError, title = if (state.settings.language == com.pomodorotimer.app.domain.Language.EN) "Unable to take over" else "接管失败", summary = if (state.settings.language == com.pomodorotimer.app.domain.Language.EN) "Check your cloud connection and try again." else "请检查云同步连接后重试。", onDismissRequest = { takeoverError = false }) {
@@ -209,6 +239,46 @@ fun TimerScreen(
                     },
                     modifier = Modifier.fillMaxWidth(),
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FocusTagDialog(
+    tags: List<String>,
+    selected: String?,
+    english: Boolean,
+    onSelect: (String?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var input by remember { mutableStateOf("") }
+    val newTag = normalizeFocusTag(input)
+    WindowDialog(show = true, title = if (english) "Focus tag" else "专注标签", onDismissRequest = onDismiss) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.fillMaxWidth().heightIn(max = 200.dp).verticalScroll(rememberScrollState())) {
+                (listOf(null) + tags).forEach { tag ->
+                    ArrowPreference(
+                        title = tag ?: if (english) "No tag" else "不选标签",
+                        summary = if (tag == selected) (if (english) "Selected" else "当前选择") else null,
+                        onClick = { onSelect(tag) },
+                    )
+                }
+            }
+            TextField(
+                value = input,
+                onValueChange = { if (it.length <= MAX_FOCUS_TAG_LENGTH) input = it },
+                label = if (english) "New tag" else "新建标签",
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Button(
+                onClick = { newTag?.let(onSelect) },
+                enabled = newTag != null,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColorsPrimary(),
+            ) {
+                Text(if (english) "Add and select" else "添加并选择")
             }
         }
     }

@@ -34,6 +34,7 @@ import com.pomodorotimer.app.domain.finishState
 import com.pomodorotimer.app.domain.initialState
 import com.pomodorotimer.app.domain.mergeRecords
 import com.pomodorotimer.app.domain.newTimer
+import com.pomodorotimer.app.domain.normalizeFocusTag
 import com.pomodorotimer.app.domain.pauseState
 import com.pomodorotimer.app.domain.remaining
 import com.pomodorotimer.app.data.MusicCoordinator
@@ -217,10 +218,22 @@ class WorkspaceController(context: Context) {
             next.rounds != state.settings.rounds
         val timer = if (state.timer.status == TimerStatus.IDLE && reshapesTimer) {
             newTimer(device, next, state.timer.mode, state.timer.phase, state.round, now)
+                .copy(focusTag = state.timer.focusTag)
         } else {
             state.timer
         }
         commit(state.copy(settings = next, timer = timer, updatedAt = now))
+    }
+
+    fun selectFocusTag(value: String?): Boolean {
+        val timer = state.timer
+        if (timer.status != TimerStatus.IDLE || timer.phase != Phase.FOCUS) return false
+        val tag = if (value == null) null else normalizeFocusTag(value) ?: return false
+        val tags = if (tag == null || tag in state.focusTags) state.focusTags else (state.focusTags + tag).sorted()
+        if (tag != timer.focusTag || tags != state.focusTags) {
+            commit(state.copy(timer = timer.copy(focusTag = tag), focusTags = tags, updatedAt = Clock.now()))
+        }
+        return true
     }
 
     fun deleteRecord(id: String) {

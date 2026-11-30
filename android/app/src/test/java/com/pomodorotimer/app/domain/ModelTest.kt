@@ -15,6 +15,19 @@ import org.junit.Test
 class ModelTest {
 
     @Test
+    fun `the selected tag follows a paused session into history and clears after completion`() {
+        val initial = initialState("device", now = 0).let {
+            it.copy(timer = it.timer.copy(focusTag = "英语", status = TimerStatus.RUNNING, startedAt = 1_000))
+        }
+        val paused = pauseState(initial, 5_000)
+        val finished = finishState(paused, 6_000)
+        val record = finished.records.single()
+        assertEquals("英语", record.focusTag)
+        assertNull(finished.timer.focusTag)
+        assertEquals("英语", mergeRecords(listOf(record), listOf(record.copy(focusTag = null))).single().focusTag)
+    }
+
+    @Test
     fun `timer follows wall clock time and excludes a pause, even after a long suspension`() {
         var s = initialState("device", now = 0)
         s = s.copy(timer = s.timer.copy(status = TimerStatus.RUNNING, startedAt = 1000))

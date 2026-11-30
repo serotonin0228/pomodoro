@@ -11,7 +11,8 @@ fun modeDraft(state: AppState, now: Long): AppState? = when (state.timer.status)
 fun switchModeState(current: AppState, draft: AppState?, mode: Mode, device: String, now: Long): AppState {
     val usable = draft?.takeIf { it.timer.mode == mode && it.timer.status == TimerStatus.PAUSED }
     return current.copy(
-        timer = usable?.timer ?: newTimer(device, current.settings, mode, Phase.FOCUS, current.round, now),
+        timer = usable?.timer ?: newTimer(device, current.settings, mode, Phase.FOCUS, current.round, now)
+            .copy(focusTag = current.timer.focusTag.takeIf { current.timer.status == TimerStatus.IDLE }),
         segments = usable?.segments ?: emptyList(),
         updatedAt = now,
     )

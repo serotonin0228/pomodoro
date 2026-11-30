@@ -3,8 +3,8 @@ import { type Session, summarize, validateRange } from './history.ts'
 
 Deno.test('summary clips spans and counts overlapping focus time once', () => {
   const sessions: Session[] = [
-    { mode: 'countdown', start: 0, end: 2000, seconds: 2, segments: [{ start: 0, end: 2000 }] },
-    { mode: 'stopwatch', start: 1500, end: 4000, seconds: 2, segments: [{ start: 1500, end: 4000 }] },
+    { mode: 'countdown', start: 0, end: 2000, seconds: 2, focusTag: '英语', segments: [{ start: 0, end: 2000 }] },
+    { mode: 'stopwatch', start: 1500, end: 4000, seconds: 2, focusTag: '哲学', segments: [{ start: 1500, end: 4000 }] },
     { mode: 'countdown', start: 5000, end: 8000, seconds: 3, segments: [{ start: 5000, end: 8000 }] },
   ]
   assert.deepEqual(summarize(sessions, { start: 1000, end: 6000 }), {
@@ -12,6 +12,11 @@ Deno.test('summary clips spans and counts overlapping focus time once', () => {
     completedSessions: 3,
     countdownSessions: 2,
     stopwatchSessions: 1,
+    focusByTag: [
+      { tag: '哲学', focusSeconds: 2 },
+      { tag: '英语', focusSeconds: 1 },
+      { tag: null, focusSeconds: 1 },
+    ],
   })
 })
 

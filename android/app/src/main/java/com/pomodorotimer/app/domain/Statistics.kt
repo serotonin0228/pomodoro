@@ -33,6 +33,35 @@ fun recordsInDays(records: List<FocusRecord>, days: List<LocalDate>, zone: ZoneI
     return records.filter { record -> !record.deleted && record.segments.any { it.end > start && it.start < end } }
 }
 
+data class FocusTagTotal(val tag: String?, val milliseconds: Long)
+
+private data class TaggedSegment(val start: Long, val end: Long, val tag: String?)
+
+/** Clip to the displayed dates and count overlapping time once, favoring the first span. */
+fun focusTagTotals(
+    records: List<FocusRecord>,
+    days: List<LocalDate>,
+    zone: ZoneId = ZoneId.systemDefault(),
+): List<FocusTagTotal> {
+    if (days.isEmpty()) return emptyList()
+    val start = days.first().atStartOfDay(zone).toInstant().toEpochMilli()
+    val end = days.last().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+    val spans = records.asSequence().filterNot { it.deleted }.flatMap { record ->
+        record.segments.asSequence().map { TaggedSegment(maxOf(start, it.start), minOf(end, it.end), record.focusTag) }
+    }.filter { it.end > it.start }
+        .sortedWith(compareBy({ it.start }, { it.tag == null }, { it.tag }, { it.end }))
+    val totals = mutableMapOf<String?, Long>()
+    var frontier = start
+    for (span in spans) {
+        if (span.end <= frontier) continue
+        val contribution = span.end - maxOf(frontier, span.start)
+        totals[span.tag] = (totals[span.tag] ?: 0L) + contribution
+        frontier = span.end
+    }
+    return totals.map { (tag, milliseconds) -> FocusTagTotal(tag, milliseconds) }
+        .sortedWith(compareByDescending<FocusTagTotal> { it.milliseconds }.thenBy { it.tag == null }.thenBy { it.tag })
+}
+
 /** Merge overlaps before dividing focus time into local clock hours. */
 fun hourlyTotals(records: List<FocusRecord>, days: List<LocalDate>, zone: ZoneId = ZoneId.systemDefault()): List<Long> {
     val totals = MutableList(24) { 0L }

@@ -40,6 +40,7 @@ data class TimerSession(
     val startedAt: Long?,
     val createdAt: Long,
     val device: String,
+    val focusTag: String? = null,
 )
 
 data class FocusRecord(
@@ -51,6 +52,7 @@ data class FocusRecord(
     val seconds: Long,
     val segments: List<Segment>,
     val deleted: Boolean = false,
+    val focusTag: String? = null,
 )
 
 data class Settings(
@@ -87,7 +89,13 @@ data class AppState(
     val segments: List<Segment>,
     val round: Int,
     val updatedAt: Long,
+    val focusTags: List<String> = emptyList(),
 )
+
+const val MAX_FOCUS_TAG_LENGTH = 40
+
+fun normalizeFocusTag(value: String): String? =
+    value.trim().takeIf { it.isNotEmpty() && it.length <= MAX_FOCUS_TAG_LENGTH && it.none(Char::isISOControl) }
 
 // ---------------------------------------------------------------- identity
 
@@ -213,6 +221,7 @@ fun finishState(s: AppState, now: Long = Clock.now(), completed: Boolean = false
             end = segments.last().end,
             seconds = seconds,
             segments = segments,
+            focusTag = s.timer.focusTag,
         )
     }
     val focusClosed = s.timer.phase == Phase.FOCUS && seconds >= 1
@@ -225,6 +234,7 @@ fun finishState(s: AppState, now: Long = Clock.now(), completed: Boolean = false
             elapsed = if (completed) s.timer.duration else 0L,
             startedAt = null,
             id = if (completed) s.timer.id else uid(now),
+            focusTag = null,
         ),
         updatedAt = now,
     )
@@ -301,6 +311,7 @@ fun mergeRecords(local: List<FocusRecord>, remote: List<FocusRecord>): List<Focu
             segments = merged,
             seconds = merged.sumOf { (it.end - it.start) / 1000L },
             deleted = existing.deleted || r.deleted,
+            focusTag = r.focusTag ?: existing.focusTag,
         )
     }
     return map.values.sortedBy { it.start }
