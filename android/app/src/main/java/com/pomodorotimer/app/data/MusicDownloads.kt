@@ -7,7 +7,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.setValue
-import com.pomodorotimer.app.BuildConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,19 +42,24 @@ object MusicDownloads {
         statuses.remove(trackId)
     }
 
-    fun start(context: Context, track: MusicTrack, session: CloudClient.Session, catalogue: List<MusicTrack>) {
+    fun start(
+        context: Context,
+        track: MusicTrack,
+        account: String,
+        catalogue: List<MusicTrack>,
+        download: suspend (onProgress: (Long, Long) -> Unit) -> File?,
+    ) {
         if (statuses[track.id]?.active == true) return
         val app = context.applicationContext
-        if (WorkspaceStore(app).activeAccount() != session.userId) return
+        if (WorkspaceStore(app).activeAccount() != account) return
         val requestGeneration = generation
         statuses[track.id] = Status(active = true)
         val job = scope.launch(start = CoroutineStart.LAZY) {
             val ownJob = coroutineContext[Job]
             fun current() = requestGeneration == generation && jobs[track.id] === ownJob
             try {
-                val client = MusicClient(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_ANON_KEY)
                 var lastUpdate = 0L
-                val file = client.download(app, session, track) { bytes, total ->
+                val file = download { bytes, total ->
                     val now = android.os.SystemClock.elapsedRealtime()
                     if (now - lastUpdate >= 100 || (total > 0 && bytes >= total)) {
                         lastUpdate = now
@@ -66,7 +70,7 @@ object MusicDownloads {
                         }
                     }
                 } ?: throw IllegalStateException("Download failed")
-                if (!current() || WorkspaceStore(app).activeAccount() != session.userId) return@launch
+                if (!current() || WorkspaceStore(app).activeAccount() != account) return@launch
                 val existing = MusicRepository.loadQueue(app)
                 val entries = existing?.trackIds?.mapIndexedNotNull { i, id ->
                     val path = existing.paths.getOrNull(i)

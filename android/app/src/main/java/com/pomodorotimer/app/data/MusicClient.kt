@@ -70,7 +70,9 @@ class MusicClient(
             setRequestProperty("Accept", "audio/mpeg")
         }
         try {
-            if (connection.responseCode !in 200..299) return@withContext null
+            val code = connection.responseCode
+            if (code == 401) throw CloudClient.AuthExpiredException()
+            if (code !in 200..299) return@withContext null
             val partial = File.createTempFile("track-", ".part", dir)
             try {
                 val total = connection.contentLengthLong
@@ -109,7 +111,9 @@ class MusicClient(
             setRequestProperty("Authorization", "Bearer $token")
         }
         try {
-            if (connection.responseCode !in 200..299) throw IllegalStateException("Music catalogue unavailable")
+            val code = connection.responseCode
+            if (code == 401) throw CloudClient.AuthExpiredException()
+            if (code !in 200..299) throw IllegalStateException("Music catalogue unavailable (HTTP $code)")
             return connection.inputStream.bufferedReader().use { it.readText() }
         } finally {
             connection.disconnect()

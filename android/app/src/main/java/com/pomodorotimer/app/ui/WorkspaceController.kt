@@ -1,6 +1,7 @@
 package com.pomodorotimer.app.ui
 
 import android.content.Context
+import android.content.SharedPreferences
 import com.pomodorotimer.app.BuildConfig
 import com.pomodorotimer.app.data.CloudClient
 import com.pomodorotimer.app.data.MusicDownloads
@@ -336,12 +337,9 @@ class WorkspaceController(context: Context) {
                     // Re-fetch and re-evaluate ownership before retrying.
                 } catch (expired: CloudClient.AuthExpiredException) {
                     if (session.refreshToken.isEmpty()) throw expired
-                    val refreshed = client.refresh(session)
-                    if (prefs.getString("session", null) != raw) return
-                    raw = JSONObject().put("userId", refreshed.userId).put("access", refreshed.accessToken)
-                        .put("refresh", refreshed.refreshToken).toString()
-                    prefs.edit().putString("session", raw).apply()
-                    session = refreshed
+                    val refreshed = refreshSession(prefs, raw, client, session) ?: return
+                    raw = refreshed.first
+                    session = refreshed.second
                 }
             }
             cloudSyncStatus = CloudSyncStatus.ERROR
@@ -354,6 +352,43 @@ class WorkspaceController(context: Context) {
         val o = JSONObject(raw)
         CloudClient.Session(o.getString("userId"), o.getString("access"), o.optString("refresh"))
     }.getOrNull()
+
+    private suspend fun refreshSession(
+        prefs: SharedPreferences,
+        raw: String,
+        client: CloudClient,
+        session: CloudClient.Session,
+    ): Pair<String, CloudClient.Session>? {
+        val refreshed = client.refresh(session)
+        if (prefs.getString("session", null) != raw || refreshed.userId != session.userId) return null
+        val updated = JSONObject().put("userId", refreshed.userId).put("access", refreshed.accessToken)
+            .put("refresh", refreshed.refreshToken).toString()
+        prefs.edit().putString("session", updated).apply()
+        return updated to refreshed
+    }
+
+    internal suspend fun <T> withCloudSession(userId: String, request: suspend (CloudClient.Session) -> T): T {
+        val prefs = appContext.getSharedPreferences("cloud", Context.MODE_PRIVATE)
+        fun readSession(): Pair<String, CloudClient.Session> {
+            val raw = prefs.getString("session", null) ?: throw CloudClient.AuthExpiredException()
+            val session = parseSession(raw)?.takeIf { it.userId == userId } ?: throw CloudClient.AuthExpiredException()
+            return raw to session
+        }
+
+        val (_, session) = readSession()
+        return try {
+            request(session)
+        } catch (expired: CloudClient.AuthExpiredException) {
+            val renewed = syncMutex.withLock {
+                val (raw, current) = readSession()
+                if (current.accessToken != session.accessToken) return@withLock current
+                if (current.refreshToken.isEmpty()) throw expired
+                val client = CloudClient(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_ANON_KEY)
+                refreshSession(prefs, raw, client, current)?.second ?: throw expired
+            }
+            request(renewed)
+        }
+    }
 
     /** Take ownership only after an atomic revision-checked server write succeeds. */
     suspend fun takeover(): Boolean = syncMutex.withLock {

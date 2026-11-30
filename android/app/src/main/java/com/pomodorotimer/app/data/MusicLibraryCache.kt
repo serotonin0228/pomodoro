@@ -7,7 +7,8 @@ import org.json.JSONObject
 /** Persistent catalogue, isolated per signed-in user. Audio files are stored separately. */
 object MusicLibraryCache {
     private const val PREFS = "music_catalogue"
-    private const val REFRESH_INTERVAL_MS = 6 * 60 * 60 * 1000L
+    private const val REFRESH_INTERVAL_MS = 5 * 60 * 1000L
+    private const val EMPTY_REFRESH_INTERVAL_MS = 30 * 1000L
 
     fun load(context: Context, userId: String): List<MusicTrack>? {
         val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("tracks_$userId", null) ?: return null
@@ -29,6 +30,9 @@ object MusicLibraryCache {
 
     fun needsRefresh(context: Context, userId: String, now: Long = System.currentTimeMillis()): Boolean {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        return !prefs.contains("tracks_$userId") || now - prefs.getLong("updated_$userId", 0L) >= REFRESH_INTERVAL_MS
+        val raw = prefs.getString("tracks_$userId", null) ?: return true
+        val interval = if (raw == "[]") EMPTY_REFRESH_INTERVAL_MS else REFRESH_INTERVAL_MS
+        val age = now - prefs.getLong("updated_$userId", 0L)
+        return age !in 0 until interval
     }
 }

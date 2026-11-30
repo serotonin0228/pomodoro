@@ -1,17 +1,12 @@
 package com.pomodorotimer.app.ui
 
-import android.content.Context
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.LaunchedEffect
@@ -19,7 +14,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,74 +21,72 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.pomodorotimer.app.BuildConfig
-import com.pomodorotimer.app.data.CloudClient
 import com.pomodorotimer.app.data.MusicDownloads
 import com.pomodorotimer.app.data.MusicClient
 import com.pomodorotimer.app.data.MusicLibraryCache
-import com.pomodorotimer.app.data.MusicCoordinator
-import com.pomodorotimer.app.data.MusicQueue
 import com.pomodorotimer.app.data.MusicRepository
 import com.pomodorotimer.app.data.MusicTrack
+import com.pomodorotimer.app.domain.Language
 import com.pomodorotimer.app.domain.MusicMode
 import com.pomodorotimer.app.service.MusicPlayback
 import com.pomodorotimer.app.service.MusicService
 import com.pomodorotimer.app.ui.i18n.LocalUiText
-import com.pomodorotimer.app.ui.theme.Dimens
-import kotlinx.coroutines.launch
-import org.json.JSONObject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Clear
-import top.yukonga.miuix.kmp.icon.extended.Refresh
-import top.yukonga.miuix.kmp.icon.extended.Playlist
-import top.yukonga.miuix.kmp.icon.extended.Pause
-import top.yukonga.miuix.kmp.icon.extended.Music
-import top.yukonga.miuix.kmp.icon.extended.Play
-import top.yukonga.miuix.kmp.icon.extended.Download
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.Forward
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
-/** Background music card: switches, play mode, library refresh and the prepared tracks. */
+/** Show cached tracks immediately and refresh the current account’s catalogue in the background. */
 @Composable
 fun MusicCard(controller: WorkspaceController) {
     val text = LocalUiText.current
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val context = LocalContext.current.applicationContext
     val settings = controller.state.settings
+    val english = settings.language == Language.EN
+    val account = controller.account
     val client = remember { MusicClient(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_ANON_KEY) }
-
-    val session = loadCloudSession(context)
-    var tracks by remember(session?.userId) {
-        val cached = session?.let { MusicLibraryCache.load(context, it.userId) }
+    var tracks by remember(account) {
+        val cached = account?.let { MusicLibraryCache.load(context, it) }
         val queue = MusicRepository.loadQueue(context)
         val legacy = queue?.trackIds?.mapIndexedNotNull { index, id ->
             queue.titles.getOrNull(index)?.let { MusicTrack(id, it, "", 0) }
-        } ?: emptyList()
+        }.orEmpty()
         mutableStateOf(cached ?: legacy)
     }
     val queueRevision = MusicDownloads.queueRevision
-    val queue = remember(controller.account, queueRevision) { MusicRepository.loadQueue(context) }
-    var status by remember { mutableStateOf("") }
+    val queue = remember(account, queueRevision) { MusicRepository.loadQueue(context) }
+    var loading by remember(account) { mutableStateOf(account != null && tracks.isEmpty()) }
+    var loadFailed by remember(account) { mutableStateOf(false) }
 
-    LaunchedEffect(session?.userId) {
-        val current = session ?: return@LaunchedEffect
-        if (MusicLibraryCache.needsRefresh(context, current.userId)) {
-            runCatching { client.tracks(current) }.onSuccess { remote ->
-                MusicLibraryCache.save(context, current.userId, remote)
+    LaunchedEffect(account) {
+        if (account == null || !MusicLibraryCache.needsRefresh(context, account)) {
+            loading = false
+            return@LaunchedEffect
+        }
+        for (attempt in 0..1) {
+            try {
+                val remote = controller.withCloudSession(account, client::tracks)
+                MusicLibraryCache.save(context, account, remote)
                 tracks = remote
+                loading = false
+                return@LaunchedEffect
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (attempt == 0 && tracks.isEmpty()) delay(1_500)
+                else break
             }
         }
+        loadFailed = true
+        loading = false
     }
 
     fun localPath(track: MusicTrack): String? {
@@ -113,11 +105,12 @@ fun MusicCard(controller: WorkspaceController) {
                 if (MusicPlayback.path == queue.paths[index] && !MusicPlayback.playing) MusicService.resume(context)
                 else MusicService.play(context, queue.paths, queue.titles, index)
             }
-        } else {
-            val current = loadCloudSession(context)
-            if (current == null) { status = text.syncLocalOnly; return }
-            status = ""
-            MusicDownloads.start(context, track, current, tracks)
+        } else if (account != null) {
+            MusicDownloads.start(context, track, account, tracks) { progress ->
+                controller.withCloudSession(account) { session ->
+                    client.download(context, session, track, progress)
+                }
+            }
         }
     }
 
@@ -138,6 +131,7 @@ fun MusicCard(controller: WorkspaceController) {
             settings.musicMode.ordinal,
             { index -> controller.updateSettings { it.copy(musicMode = MusicMode.entries[index]) } },
             modifier = Modifier.fillMaxWidth(),
+            cornerRadius = 18.dp,
             indication = null,
         )
         Spacer(Modifier.height(8.dp))
@@ -162,7 +156,7 @@ fun MusicCard(controller: WorkspaceController) {
                         IconButton(onClick = { MusicDownloads.cancel(track.id) }, modifier = Modifier.size(48.dp)) {
                             Box(contentAlignment = Alignment.Center) {
                                 CircularProgressIndicator(progress = download.progress, size = 30.dp, modifier = Modifier.size(30.dp))
-                                Icon(imageVector = MiuixIcons.Clear, contentDescription = if (controller.state.settings.language == com.pomodorotimer.app.domain.Language.EN) "Cancel download" else "取消下载", modifier = Modifier.size(15.dp))
+                                Icon(imageVector = MiuixIcons.Clear, contentDescription = if (english) "Cancel download" else "取消下载", modifier = Modifier.size(15.dp))
                             }
                         }
                     } else {
@@ -173,17 +167,19 @@ fun MusicCard(controller: WorkspaceController) {
                 },
             )
         }
-        if (status.isNotBlank()) {
-            Text(status, color = colorScheme.onSurfaceVariantSummary, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        if (tracks.isEmpty()) {
+            if (loading) {
+                Box(Modifier.fillMaxWidth().padding(vertical = 20.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(progress = null, size = 24.dp)
+                }
+            } else {
+                val status = when {
+                    account == null -> if (english) "Sign in to load your music" else "登录后加载音乐"
+                    loadFailed -> if (english) "Couldn't load music" else "音乐加载失败"
+                    else -> if (english) "No music available" else "暂无音乐"
+                }
+                Text(status, color = colorScheme.onSurfaceVariantSummary, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+            }
         }
     }
-}
-
-private fun loadCloudSession(context: Context): CloudClient.Session? {
-    val prefs = context.getSharedPreferences("cloud", Context.MODE_PRIVATE)
-    val raw = prefs.getString("session", null) ?: return null
-    return runCatching {
-        val o = JSONObject(raw)
-        CloudClient.Session(o.getString("userId"), o.getString("access"), o.optString("refresh"))
-    }.getOrNull()
 }

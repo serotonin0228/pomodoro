@@ -50,6 +50,7 @@ import com.pomodorotimer.app.ui.i18n.LocalUiText
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
@@ -57,7 +58,8 @@ import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.RadioButtonLocation
+import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.window.WindowDialog
 
@@ -116,6 +118,7 @@ fun TimerScreen(
                 if (timer.mode != mode) controller.changeMode(mode)
             },
             modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth(),
+            cornerRadius = 18.dp,
             indication = null,
         )
     }
@@ -131,7 +134,7 @@ fun TimerScreen(
     }
     val musicPicker: @Composable () -> Unit = {
         Card(Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(CardDefaults.CornerRadius))) {
-            ArrowPreference(
+            BasicComponent(
                 title = musicTitle,
                 startAction = { Icon(OutlineIcons.Music, contentDescription = null, tint = colorScheme.primary) },
                 onClick = { showingMusic = true },
@@ -362,9 +365,11 @@ private fun FocusProjectDialog(
         ) {
             Column(Modifier.fillMaxWidth().heightIn(max = 200.dp).verticalScroll(rememberScrollState())) {
                 (listOf(null) + tags).forEach { tag ->
-                    ArrowPreference(
+                    RadioButtonPreference(
                         title = tag ?: if (english) "No project" else "不选项目",
-                        summary = if (tag == selected) (if (english) "Selected" else "当前选择") else null,
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)),
+                        selected = tag == selected,
+                        radioButtonLocation = RadioButtonLocation.End,
                         onClick = { onSelect(tag) },
                     )
                 }
