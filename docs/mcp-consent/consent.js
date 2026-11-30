@@ -8,23 +8,29 @@ const submit = form.querySelector('button')
 const buttons = consent.querySelectorAll('button')
 const authorizationId = new URL(location.href).searchParams.get('authorization_id')
 
-async function initialize() {
-  const { projectUrl, publishableKey, chatgptCallback } = await import('./config.js')
-  const callback = new URL(chatgptCallback)
-  if (callback.origin !== 'https://chatgpt.com' || callback.search || callback.hash ||
-      !/^\/(connector_platform_oauth_redirect|connector\/oauth\/[A-Za-z0-9_-]+)$/.test(callback.pathname)) {
+function parseChatGPTCallback(value) {
+  const url = new URL(value)
+  if (url.origin !== 'https://chatgpt.com' || url.username || url.password || url.hash ||
+      !/^\/(connector_platform_oauth_redirect|connector\/oauth\/[A-Za-z0-9_-]+)$/.test(url.pathname)) {
     throw new Error('Invalid ChatGPT callback')
   }
-  if (!authorizationId || !/^[0-9a-f-]{36}$/i.test(authorizationId)) {
-    throw new Error('Missing authorization request')
+  return url
+}
+
+async function initialize() {
+  if (window.top !== window.self || !authorizationId || !/^[0-9a-f-]{36}$/i.test(authorizationId)) {
+    status.textContent = '请从 ChatGPT 的番茄钟连接发起授权。'
+    return
   }
+  const { projectUrl, publishableKey, chatgptCallback } = await import('./config.js')
+  let requestedCallback = chatgptCallback ? parseChatGPTCallback(chatgptCallback) : null
   const supabase = createClient(projectUrl, publishableKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   })
 
   function returnToChatGPT(url) {
-    const redirect = new URL(url)
-    if (redirect.origin !== callback.origin || redirect.pathname !== callback.pathname) {
+    const redirect = parseChatGPTCallback(url)
+    if (requestedCallback && redirect.pathname !== requestedCallback.pathname) {
       throw new Error('Unexpected callback')
     }
     location.replace(redirect.href)
@@ -52,7 +58,11 @@ async function initialize() {
         returnToChatGPT(data.redirect_url)
         return
       }
-      if (data.redirect_uri !== callback.href) throw new Error('Unrecognized redirect')
+      const callback = parseChatGPTCallback(data.redirect_uri)
+      if (callback.search || (requestedCallback && callback.href !== requestedCallback.href)) {
+        throw new Error('Unrecognized redirect')
+      }
+      requestedCallback = callback
       document.querySelector('#account').textContent = `当前账号 ${auth.user.email ?? ''}`
       form.hidden = true
       consent.hidden = false
