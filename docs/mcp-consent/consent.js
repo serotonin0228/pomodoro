@@ -18,7 +18,8 @@ function parseChatGPTCallback(value) {
 }
 
 async function initialize() {
-  if (window.top !== window.self || !authorizationId || !/^[0-9a-f-]{36}$/i.test(authorizationId)) {
+  // Supabase issues an opaque authorization ID used as a URL path segment by the SDK.
+  if (window.top !== window.self || !authorizationId || !/^[a-z0-9_-]+$/i.test(authorizationId)) {
     status.textContent = '请从 ChatGPT 的番茄钟连接发起授权。'
     return
   }
