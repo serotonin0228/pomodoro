@@ -99,7 +99,7 @@ fun TimerScreen(
     val observed = elapsed(timer, now)
     val canDiscard = timer.phase == Phase.FOCUS && observed <= 300
     val english = state.settings.language == Language.EN
-    val canPickTag = timer.phase == Phase.FOCUS && timer.status == TimerStatus.IDLE
+    val canPickTag = controller.canSelectFocusTag
 
     Box(
         modifier = Modifier.fillMaxSize().padding(padding),

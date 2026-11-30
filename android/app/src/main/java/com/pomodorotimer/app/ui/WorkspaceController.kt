@@ -225,9 +225,12 @@ class WorkspaceController(context: Context) {
         commit(state.copy(settings = next, timer = timer, updatedAt = now))
     }
 
+    val canSelectFocusTag: Boolean
+        get() = state.timer.phase == Phase.FOCUS && state.timer.status != TimerStatus.COMPLETED && !isRemoteActive
+
     fun selectFocusTag(value: String?): Boolean {
+        if (!canSelectFocusTag) return false
         val timer = state.timer
-        if (timer.status != TimerStatus.IDLE || timer.phase != Phase.FOCUS) return false
         val tag = if (value == null) null else normalizeFocusTag(value) ?: return false
         val tags = if (tag == null || tag in state.focusTags) state.focusTags else (state.focusTags + tag).sorted()
         if (tag != timer.focusTag || tags != state.focusTags) {
