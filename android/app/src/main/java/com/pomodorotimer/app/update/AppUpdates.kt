@@ -15,7 +15,7 @@ import java.net.URL
 
 internal data class AppUpdate(val version: String, val url: String, val size: Long, val sha256: String? = null)
 
-private const val DOWNLOADS = "https://raw.githubusercontent.com/serotonin0228/pomodoro/apk-distribution"
+private const val DOWNLOADS = "https://raw.githubusercontent.com/serotonin0228/pomodoro/apk-distribution/focus"
 private const val MAX_APK_SIZE = 150L * 1024 * 1024
 
 internal object AppUpdates {

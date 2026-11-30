@@ -9,7 +9,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.pomodorotimer.app"
+        applicationId = "com.pomodorotimer.focus"
         minSdk = 26
         targetSdk = 36
         versionCode = 43

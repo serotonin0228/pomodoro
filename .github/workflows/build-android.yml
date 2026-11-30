@@ -83,9 +83,10 @@ jobs:
           apk="app/build/outputs/apk/release/app-release.apk"
           tools="$ANDROID_HOME/build-tools/37.0.0"
           badging="$("$tools/aapt" dump badging "$apk")"
+          grep -Fq "package: name='com.pomodorotimer.focus'" <<< "$badging"
           grep -Fxq "native-code: 'arm64-v8a'" <<< "$badging"
           certificates="$("$tools/apksigner" verify --print-certs "$apk")"
-          grep -Fq 'certificate SHA-256 digest: 7c6ea1887ecd021a9d75948bf627ab7bc0a00e0b4672d7ca14becbcfbb518663' <<< "$certificates"
+          grep -Fq 'certificate SHA-256 digest: e0f12bb9ecf9ceebcf7ccd7bb01087bb34d9274decdb7487063fc2a961e0385f' <<< "$certificates"
           version="$(sed -n "s/^package:.*versionName='\([0-9.]*\)'.*/\1/p" <<< "$badging")"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           mkdir -p "$RUNNER_TEMP/signed-apk"
@@ -131,20 +132,20 @@ jobs:
           tag="v$version"
           remote="https://github.com/$GITHUB_REPOSITORY.git"
           git -c 'credential.helper=!gh auth git-credential' clone --quiet --depth 1 --branch apk-distribution "$remote" distribution
-          current="$(jq -er .version distribution/latest.json)"
+          current="$(jq -er .version distribution/focus/latest.json)"
           [[ "$version" != "$current" && "$(printf '%s\n' "$current" "$version" | sort -V | tail -1)" == "$version" ]]
-          test ! -e "distribution/$name"
+          test ! -e "distribution/focus/$name"
           gh release create "$tag" "$apk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes --draft
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
           curl -fsSL --retry 4 --retry-all-errors --max-time 60 \
             "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$name" -o released.apk
           cmp "$apk" released.apk
 
-          cp "$apk" "distribution/$name"
+          cp "$apk" "distribution/focus/$name"
           jq -n --arg version "$version" --argjson size "$(stat -c %s "$apk")" \
             --arg sha256 "$(sha256sum "$apk" | cut -d' ' -f1)" \
-            '{version: $version, size: $size, sha256: $sha256}' > distribution/latest.json
-          git -C distribution add "$name" latest.json
+            '{version: $version, size: $size, sha256: $sha256}' > distribution/focus/latest.json
+          git -C distribution add "focus/$name" focus/latest.json
           git -C distribution -c user.name='github-actions[bot]' \
             -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
             commit -m "Publish Android $tag"

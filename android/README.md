@@ -2,7 +2,7 @@
 
 [项目首页](../README.zh-CN.md) · [English README](../README.md) · [Supabase 接入](../supabase/README.zh-CN.md)
 
-原生 Android 版使用 Kotlin、Jetpack Compose 和 Miuix，应用 ID 为 `com.pomodorotimer.app`。最低支持 Android 8.0（API 26）。正式 APK 只包含 `arm64-v8a`。
+原生 Android 版使用 Kotlin、Jetpack Compose 和 Miuix。v1.4.0 起的应用 ID 为 `com.pomodorotimer.focus`。最低支持 Android 8.0（API 26）。正式 APK 只包含 `arm64-v8a`。
 
 ## 开发环境
 
@@ -68,12 +68,12 @@ aapt dump badging app/build/outputs/apk/release/app-release.apk
 
 ### 本地签名后发布
 
-1. 在 `app/build.gradle.kts` 提高整数 `versionCode`，并设置形如 `1.3.2` 的 `versionName`。运行测试并构建签名版。
-2. 在 `apk-distribution` 分支根目录推送文件 `pomodoro-v<versionName>-arm64-v8a.apk`。
+1. 在 `app/build.gradle.kts` 提高整数 `versionCode`，并设置形如 `1.4.1` 的 `versionName`。运行测试并构建签名版。
+2. 在 `apk-distribution` 分支的 `focus/` 目录推送文件 `pomodoro-v<versionName>-arm64-v8a.apk`。
 3. 给对应源码提交创建同名的 `v<versionName>` GitHub Release。运行 [Attach signed APK to Release](https://github.com/serotonin0228/pomodoro/actions/workflows/attach-release-apk.yml) 上传并校验 APK。
-4. 从 Release 下载，核对 APK 的字节数和 SHA-256。验证后再更新 `apk-distribution/latest.json`，其中 `version` 是三段版本号，`size` 是实际字节数，`sha256` 是 64 位十六进制摘要。客户端按该分支的安装包地址下载。
-5. 确认 GitHub Release 和应用内检查更新可用。按当前仓库策略，Release 列表只留最新稳定版。清理旧 Release 时保留 Git 标签，发布分支的更新文件按独立生命周期管理。
+4. 从 Release 下载，核对 APK 的字节数和 SHA-256。验证后再更新 `apk-distribution` 分支的 `focus/latest.json`，其中 `version` 是三段版本号，`size` 是实际字节数，`sha256` 是 64 位十六进制摘要。
+5. 确认 GitHub Release 和应用内检查更新可用。分支根目录的清单供 v1.3.4 和更早版本使用。
 
 ## 升级和本机工作区
 
-官方同签名包可覆盖更新。早期版本迁移时，如果已登录，客户端会尝试将尚未迁移的旧工作区和音乐索引归入当前账号；未登录时旧数据保留在访客工作区。之后访客和各账号分别保存本机数据，登录不同 Supabase 邮箱会显示相应的工作区。
+从 v1.3.4 或更早版本迁移时，先在旧版完成云同步，再安装 v1.4.0 或更新版本。新版使用独立应用 ID，可与旧版并存。使用同一个 Supabase 账号登录新版并检查专注记录。本地音乐缓存、应用限制权限和桌面小组件需要在新版重新设置。v1.4.0 起的同签名版本可以覆盖更新。
