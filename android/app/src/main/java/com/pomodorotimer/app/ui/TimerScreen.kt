@@ -164,7 +164,7 @@ fun TimerScreen(
                     verticalArrangement = Arrangement.spacedBy(gap),
                 ) {
                     modePicker()
-                    TimerClock(clockText, if (timer.mode == Mode.STOPWATCH) 7 else 5, totalDots, state.round % rounds, Modifier.weight(1f), compact = true)
+                    TimerClock(clockText, totalDots, state.round % rounds, Modifier.weight(1f), compact = true)
                 }
                 Column(
                     Modifier.weight(1f),
@@ -185,7 +185,7 @@ fun TimerScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     modePicker()
-                    TimerClock(clockText, if (timer.mode == Mode.STOPWATCH) 7 else 5, totalDots, state.round % rounds, Modifier.height(104.dp), compact = true)
+                    TimerClock(clockText, totalDots, state.round % rounds, Modifier.height(104.dp), compact = true)
                     projectPicker()
                     timerActions(true)
                     musicPicker()
@@ -201,7 +201,7 @@ fun TimerScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(gap, Alignment.CenterVertically),
                 ) {
-                    TimerClock(clockText, if (timer.mode == Mode.STOPWATCH) 7 else 5, totalDots, state.round % rounds, Modifier.weight(1f, fill = false), compact)
+                    TimerClock(clockText, totalDots, state.round % rounds, Modifier.weight(1f, fill = false), compact)
                     projectPicker()
                     timerActions(compact)
                 }
@@ -268,7 +268,6 @@ fun TimerScreen(
 @Composable
 private fun TimerClock(
     clockText: String,
-    minimumDigits: Int,
     dots: Int,
     completedDots: Int,
     modifier: Modifier,
@@ -277,19 +276,22 @@ private fun TimerClock(
     val dotHeight = if (compact) 14.dp else 22.dp
     BoxWithConstraints(modifier.widthIn(max = 440.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
         val scale = LocalDensity.current.fontScale
-        val byWidth = maxWidth.value / (clockText.length.coerceAtLeast(minimumDigits) * 0.66f * scale)
+        val widthPerCharacter = maxWidth.value / (0.66f * scale)
         val byHeight = (maxHeight - dotHeight).value / (1.18f * scale)
-        val size = minOf(byWidth, byHeight, if (compact) 78f else 100f).coerceAtLeast(18f)
+        val baseSize = minOf(widthPerCharacter / 5, byHeight, if (compact) 78f else 100f).coerceAtLeast(18f)
+        val displaySize = minOf(baseSize, widthPerCharacter / clockText.length).coerceAtLeast(18f)
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = clockText,
-                fontSize = size.sp,
-                lineHeight = (size * 1.12f).sp,
+                modifier = Modifier.fillMaxWidth(),
+                fontSize = displaySize.sp,
+                lineHeight = (baseSize * 1.12f).sp,
                 fontWeight = FontWeight.Medium,
                 color = colorScheme.onBackground,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
             )
+            // Reserve the round indicator space in both timer modes.
             Row(Modifier.height(dotHeight), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 repeat(dots) { index ->
                     val color = if (index < completedDots) colorScheme.primary else colorScheme.onSurfaceVariantSummary.copy(alpha = 0.25f)
