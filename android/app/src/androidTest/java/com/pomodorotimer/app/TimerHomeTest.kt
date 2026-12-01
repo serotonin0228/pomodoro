@@ -22,6 +22,12 @@ class TimerHomeTest {
         compose.onNodeWithText("选择项目").assertIsDisplayed().performClick()
         compose.onNodeWithText("不选项目").assertIsDisplayed().performClick()
         assertModeLayoutsMatch()
+        compose.onNodeWithText("开始").performClick()
+        compose.onNodeWithText("结束").performClick()
+        compose.onNodeWithText("结束本次专注？").assertIsDisplayed()
+        compose.onNodeWithText("实际专注时间会保存，暂停时间不会计入。").assertDoesNotExist()
+        compose.onNodeWithText("结束并保存").assertIsDisplayed()
+        compose.onNodeWithText("丢弃本次").assertIsDisplayed().performClick()
         compose.activityRule.scenario.onActivity {
             it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         }

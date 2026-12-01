@@ -237,7 +237,7 @@ fun TimerScreen(
     WindowDialog(
         show = confirmingEnd,
         title = if (timer.phase == Phase.FOCUS) text.endFocusTitle else text.endBreakTitle,
-        summary = if (timer.phase == Phase.FOCUS) text.endFocusBody else text.endBreakBody,
+        summary = text.endBreakBody.takeIf { timer.phase == Phase.BREAK },
         onDismissRequest = { confirmingEnd = false },
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {

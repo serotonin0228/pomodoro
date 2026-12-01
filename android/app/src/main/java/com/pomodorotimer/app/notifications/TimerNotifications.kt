@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
 import androidx.core.app.NotificationCompat
 import com.pomodorotimer.app.MainActivity
@@ -33,9 +34,12 @@ object TimerNotifications {
             else -> label("专注已暂停", "Focus paused")
         }
         val value = clock(displaySeconds(timer, now))
+        val nightMode = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        val neutralAccent = if (nightMode == Configuration.UI_MODE_NIGHT_YES) Color.WHITE else Color.BLACK
         val builder = NotificationCompat.Builder(context, NotificationChannels.ONGOING)
             .setSmallIcon(R.drawable.ic_stat_timer)
-            .setColor(Color.BLACK)
+            // System UI may use its own palette for the action buttons.
+            .setColor(neutralAccent)
             .setContentTitle(title)
             .setContentText(value)
             .setShortCriticalText(value)
