@@ -64,10 +64,6 @@ jobs:
           unzip -q gradle.zip
           printf '%s\n' "$RUNNER_TEMP/gradle-9.5.0/bin" >> "$GITHUB_PATH"
 
-      - name: Test and build debug APK
-        working-directory: android
-        run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
-
       - name: Test portrait and landscape UI
         if: ${{ github.event_name == 'pull_request' || inputs.ui_tests }}
         working-directory: android
@@ -78,8 +74,13 @@ jobs:
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           image="system-images;android-34;default;x86_64"
           "$sdkmanager" --sdk_root="$ANDROID_HOME" emulator "$image"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/pomodoro-avds"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/pomodoro-android-home"
+          mkdir -p "$ANDROID_AVD_HOME" "$ANDROID_USER_HOME"
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
-            --name pomodoro-ci --package "$image" --device pixel_6
+            --name pomodoro-ci --path "$ANDROID_AVD_HOME/pomodoro-ci.avd" --package "$image" --device pixel_6
+          test -f "$ANDROID_AVD_HOME/pomodoro-ci.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fxq pomodoro-ci
           adb="$ANDROID_HOME/platform-tools/adb"
           "$adb" start-server
           log="$RUNNER_TEMP/emulator.log"
@@ -107,6 +108,10 @@ jobs:
           done
           echo "Android emulator did not finish booting"
           exit 1
+
+      - name: Test and build debug APK
+        working-directory: android
+        run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 
       - name: Build and verify signed APK
         if: ${{ inputs.sign }}
