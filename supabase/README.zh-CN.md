@@ -18,6 +18,8 @@ APK 只使用项目 URL 和可公开分发的客户端 key。数据库密码、`
 2. 确认项目的 **Data API** 已开启，且暴露的 schema 包含 `public`。SQL 脚本已向 `authenticated` 显式授予所需权限。每个用户只能通过 RLS 访问自己的工作区。现有项目应先检查表、函数和策略，再补缺失项，避免重复运行初始化脚本。
 3. 在开发或测试项目的 SQL Editor 执行 [`verify.sql`](verify.sql)。末尾应返回 `PASS`。脚本验证创建、更新、版本冲突及账号隔离，并在结束时回滚测试数据。
 
+完成基础架构后，在新项目或现有项目应用[工作区分段同步迁移](migrations/20261201072919_workspace_chunk_transport.sql)。从 v1.4.3 起，较长的专注历史会自动分段同步。旧版写入时仍可保留新版的各模式计时进度。迁移保留现有工作区和 MCP 历史记录格式。
+
 客户端走 Supabase Auth 和 Data API，通过 REST 轮询更新。写入时通过 `save_workspace` 比对版本号，发生冲突会重新拉取并合并。服务器时钟用于校准设备间的计时。项目 SQL 为旧客户端保留了 Realtime 发布配置，当前原生客户端通过 REST 同步。
 
 参考 [Supabase API Keys](https://supabase.com/docs/guides/api/api-keys)、[Data API 权限](https://supabase.com/docs/guides/api/securing-your-api) 和 [RLS](https://supabase.com/docs/guides/database/postgres/row-level-security)。

@@ -1,5 +1,4 @@
 // Pin the browser client. The page holds the temporary sign-in session only in memory.
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.2?bundle'
 
 const form = document.querySelector('#login')
 const consent = document.querySelector('#consent')
@@ -23,7 +22,10 @@ async function initialize() {
     status.textContent = '请从 ChatGPT 的番茄钟连接发起授权。'
     return
   }
-  const { projectUrl, publishableKey, chatgptCallback } = await import('./config.js')
+  const [{ createClient }, { projectUrl, publishableKey, chatgptCallback }] = await Promise.all([
+    import('https://esm.sh/@supabase/supabase-js@2.119.2?bundle'),
+    import('./config.js'),
+  ])
   let requestedCallback = chatgptCallback ? parseChatGPTCallback(chatgptCallback) : null
   const supabase = createClient(projectUrl, publishableKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
@@ -93,5 +95,5 @@ async function initialize() {
 }
 
 initialize().catch(() => {
-  status.textContent = '授权入口尚未配置，或请求已失效。请从 ChatGPT 重新进入。'
+  status.textContent = '授权页加载失败。请检查网络后刷新页面。'
 })

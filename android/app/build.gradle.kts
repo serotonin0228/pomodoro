@@ -12,8 +12,8 @@ android {
         applicationId = "com.pomodorotimer.focus"
         minSdk = 26
         targetSdk = 36
-        versionCode = 45
-        versionName = "1.4.2"
+        versionCode = 46
+        versionName = "1.4.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -64,6 +64,7 @@ dependencies {
 
     implementation(libs.activity.compose)
     implementation(libs.coroutines.android)
+    implementation(libs.work.runtime)
 
     // Miuix (MIUI / HyperOS design system) — the only UI component set used by this app.
     implementation(libs.miuix.ui)
@@ -72,4 +73,7 @@ dependencies {
     implementation(libs.miuix.nav)
 
     testImplementation(libs.junit)
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
 }

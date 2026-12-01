@@ -32,6 +32,7 @@ gradle :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 | `app/src/main/java/com/pomodorotimer/app/widget` | 桌面计时、当月日历及本周统计 |
 | `app/src/main/java/com/pomodorotimer/app/update` | 检查版本、校验和安装更新 |
 | `app/src/test` | Android JVM 单元测试 |
+| `app/src/androidTest` | Android 模拟器和真机 UI 测试 |
 
 线性图标来自 Lucide，许可见 [Lucide ISC](app/src/main/assets/licenses/lucide-isc.txt)。后台播放、应用限制、超级岛和桌面小组件适合在相应厂商的真机上验证。
 
@@ -57,7 +58,7 @@ aapt dump badging app/build/outputs/apk/release/app-release.apk
 
 ## GitHub Actions 发布
 
-[Build Android APK](https://github.com/serotonin0228/pomodoro/actions/workflows/build-android.yml) 支持手动运行。直接运行可构建调试包并执行单元测试。选择 `sign` 可生成签名 APK artifact。再选 `publish` 会发布正式版、验证 Release 下载，并更新应用内更新清单。签名和发布限定在 `main`。
+[Build Android APK](https://github.com/serotonin0228/pomodoro/actions/workflows/build-android.yml) 支持手动运行。直接运行可构建调试包并执行单元测试。选择 `ui_tests` 可在 Android 模拟器上运行横竖屏计时首页测试。选择 `sign` 可生成签名 APK artifact。再选 `publish` 会发布正式版、验证 Release 下载，并更新应用内更新清单。签名和发布限定在 `main`。
 
 | 仓库配置 | 项目 |
 | --- | --- |

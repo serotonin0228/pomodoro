@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
@@ -26,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pomodorotimer.app.domain.*
 import com.pomodorotimer.app.ui.i18n.LocalUiText
+import com.pomodorotimer.app.ui.theme.Dimens
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -53,8 +55,6 @@ fun StatsScreen(controller: WorkspaceController, now: Long, scrollBehavior: Scro
     val en = state.settings.language == Language.EN
     var period by rememberSaveable { mutableStateOf(StatisticsPeriod.WEEK) }
     var offset by rememberSaveable { mutableIntStateOf(0) }
-    var selectedDate by rememberSaveable { mutableStateOf<String?>(null) }
-    val selected = selectedDate?.let(LocalDate::parse)
     var filterIndex by rememberSaveable { mutableIntStateOf(0) }
     var deletingRecord by remember { mutableStateOf<FocusRecord?>(null) }
     val today = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate()
@@ -88,12 +88,14 @@ fun StatsScreen(controller: WorkspaceController, now: Long, scrollBehavior: Scro
         streak++
         streakDay = streakDay.minusDays(1)
     }
-    val selectedRecords = remember(state.records, selected, records) {
-        if (selected == null) records else recordsInDays(state.records, listOf(selected)).sortedByDescending { it.start }
+    val visibleRecords = remember(records, filterIndex) {
+        if (filterIndex == 0) records else records.filter { it.mode == Mode.entries[filterIndex - 1] }
     }
-    val visibleRecords = remember(selectedRecords, filterIndex) {
-        if (filterIndex == 0) selectedRecords
-        else selectedRecords.filter { it.mode == Mode.entries[filterIndex - 1] }
+    fun showDay(date: LocalDate) {
+        customStart = null
+        customEnd = null
+        period = StatisticsPeriod.DAY
+        offset = java.time.temporal.ChronoUnit.DAYS.between(today, date).toInt()
     }
     fun duration(value: Long): String = if (en) {
         when { value >= 3600 -> "${value / 3600}h ${(value % 3600) / 60}m"; value >= 60 -> "${value / 60}m"; else -> "${value}s" }
@@ -140,20 +142,20 @@ fun StatsScreen(controller: WorkspaceController, now: Long, scrollBehavior: Scro
                             customEnd = null
                             period = StatisticsPeriod.entries[index]
                             offset = 0
-                            selectedDate = null
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = Dimens.SelectorRadius,
                     indication = null,
                 )
             }
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { offset--; selectedDate = null }, enabled = custom == null, modifier = Modifier.size(48.dp)) {
+                    IconButton(onClick = { offset-- }, enabled = custom == null, modifier = Modifier.size(48.dp)) {
                         Icon(OutlineIcons.Previous, contentDescription = if (en) "Previous period" else "上一时段", tint = colorScheme.primary, modifier = Modifier.size(18.dp))
                     }
                     Text(label, fontSize = 15.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, modifier = Modifier.weight(1f), maxLines = 1)
-                    IconButton(onClick = { offset++; selectedDate = null }, enabled = custom == null && offset < 0, modifier = Modifier.size(48.dp)) {
+                    IconButton(onClick = { offset++ }, enabled = custom == null && offset < 0, modifier = Modifier.size(48.dp)) {
                         Icon(OutlineIcons.Next, contentDescription = if (en) "Next period" else "下一时段", tint = colorScheme.primary.copy(alpha = if (offset < 0) 1f else 0.3f), modifier = Modifier.size(18.dp))
                     }
                 }
@@ -178,10 +180,13 @@ fun StatsScreen(controller: WorkspaceController, now: Long, scrollBehavior: Scro
                                 val bucket = if (byHour) days else buckets[index]
                                 val date = bucket.first()
                                 val chartLabel = if (byHour) "$index:00" else if (bucket.size == 1) date.toString() else "$date – ${bucket.last()}"
-                                Box(Modifier.weight(1f).fillMaxHeight().semantics { contentDescription = "$chartLabel ${duration(value)}" }
-                                    .clickable(enabled = bucket.size == 1) { selectedDate = if (selected == date) null else date.toString() },
+                                val interaction = if (!byHour && bucket.size == 1 && !date.isAfter(today)) {
+                                    Modifier.clip(RoundedCornerShape(4.dp)).clickable { showDay(date) }
+                                } else Modifier
+                                Box(Modifier.weight(1f).fillMaxHeight()
+                                    .semantics { contentDescription = "$chartLabel ${duration(value)}" }.then(interaction),
                                     contentAlignment = Alignment.BottomCenter) {
-                                    Box(Modifier.fillMaxWidth().height((130f * value / max).coerceAtLeast(3f).dp).background(if (value > 0) colorScheme.primary.copy(alpha = if (selected == null || selected == date) 0.85f else 0.3f) else colorScheme.surfaceVariant, RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)))
+                                    Box(Modifier.fillMaxWidth().height((130f * value / max).coerceAtLeast(3f).dp).background(if (value > 0) colorScheme.primary.copy(alpha = 0.85f) else colorScheme.surfaceVariant, RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)))
                                 }
                             }
                         }
@@ -199,7 +204,7 @@ fun StatsScreen(controller: WorkspaceController, now: Long, scrollBehavior: Scro
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             StatMetric(if (en) "Sessions" else "专注次数", "${records.size}")
                             StatMetric(if (en) "Goal" else "目标完成", goal?.let { "$it%" } ?: "—")
-                            StatMetric(if (en) "Longest" else "最长一次", duration(records.maxOfOrNull { it.seconds } ?: 0L))
+                            StatMetric(if (en) "Longest" else "最长一次", duration(records.maxOfOrNull { focusSecondsInDays(it, days) } ?: 0L))
                         }
                     }
                 }
@@ -246,7 +251,7 @@ fun StatsScreen(controller: WorkspaceController, now: Long, scrollBehavior: Scro
                                         if (day in 1..month.lengthOfMonth()) {
                                             val date = month.withDayOfMonth(day)
                                             val value = totals[date.toString()] ?: 0L
-                                            val active = selected == date
+                                            val active = byHour && start == date
                                             val shape = RoundedCornerShape(10.dp)
                                             val background = if (value == 0L) colorScheme.surfaceVariant else {
                                                 colorScheme.primary.copy(alpha = focusCalendarIntensity(value))
@@ -259,14 +264,14 @@ fun StatsScreen(controller: WorkspaceController, now: Long, scrollBehavior: Scro
                                             }
                                             val selection = if (active) Modifier.border(2.dp, foreground, shape) else Modifier
                                             Box(
-                                                modifier = Modifier.size(36.dp).clip(shape)
+                                                modifier = Modifier.fillMaxWidth().height(48.dp).padding(2.dp).clip(shape)
                                                     .background(background)
                                                     .then(selection)
                                                     .semantics {
                                                         contentDescription = "$date ${duration(value)}"
                                                         this.selected = active
                                                     }
-                                                    .clickable { selectedDate = if (active) null else date.toString() },
+                                                    .clickable(enabled = !date.isAfter(today)) { showDay(date) },
                                                 contentAlignment = Alignment.Center,
                                             ) {
                                                 Text("$day", color = foreground, fontSize = 13.sp)
@@ -282,51 +287,47 @@ fun StatsScreen(controller: WorkspaceController, now: Long, scrollBehavior: Scro
             item {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.fillMaxWidth().padding(20.dp)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(selected?.toString() ?: if (en) "Focus history" else "专注记录", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                            if (selected != null) TextButton(text = if (en) "Clear" else "清除筛选", onClick = { selectedDate = null })
-                        }
-                        if (selected != null) {
-                            Text(duration(totals[selected.toString()] ?: 0L) + " · " +
-                                if (en) "${selectedRecords.size} sessions" else "${selectedRecords.size} 次专注",
-                                color = colorScheme.onSurfaceVariantSummary, fontSize = 13.sp)
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        if (selectedRecords.isNotEmpty() || filterIndex != 0) {
+                        Text(if (en) "Focus history" else "专注记录", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        if (records.isNotEmpty() || filterIndex != 0) {
+                            Spacer(Modifier.height(12.dp))
                             TabRowWithContour(
                                 listOf(if (en) "All" else "全部", text.filterCountdown, text.filterStopwatch),
                                 filterIndex,
                                 { filterIndex = it },
                                 modifier = Modifier.fillMaxWidth(),
+                                cornerRadius = Dimens.SelectorRadius,
                                 indication = null,
                             )
                         }
-                        Spacer(Modifier.height(6.dp))
                         if (visibleRecords.isEmpty()) {
-                            Text(if (en) "No focus records yet" else "暂无专注记录", modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp), textAlign = TextAlign.Center, color = colorScheme.onSurfaceVariantSummary)
-                        } else visibleRecords.forEachIndexed { index, record ->
-                            Row(Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = if (record.mode == Mode.COUNTDOWN) OutlineIcons.Hourglass else OutlineIcons.Timer,
-                                    contentDescription = null,
-                                    tint = colorScheme.primary,
-                                    modifier = Modifier.size(24.dp),
-                                )
-                                Column(Modifier.weight(1f)) {
-                                    Text(if (record.mode == Mode.COUNTDOWN) text.filterCountdown else text.filterStopwatch, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-                                    Spacer(Modifier.height(5.dp))
-                                    Text(Instant.ofEpochMilli(record.start).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")), fontSize = 12.sp, color = colorScheme.onSurfaceVariantSummary)
-                                    record.focusTag?.let { tag ->
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(tag, fontSize = 12.sp, color = colorScheme.primary)
-                                    }
-                                }
-                                Text(duration(record.seconds), fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                                IconButton(onClick = { deletingRecord = record }, modifier = Modifier.size(44.dp)) {
-                                    Icon(OutlineIcons.Delete, contentDescription = if (en) "Delete record" else "删除记录", tint = colorScheme.onSurfaceVariantSummary, modifier = Modifier.size(20.dp))
-                                }
-                            }
-                            if (index != visibleRecords.lastIndex) Box(Modifier.fillMaxWidth().height(0.5.dp).background(colorScheme.onSurfaceVariantSummary.copy(alpha = 0.12f)))
+                            Text(if (en) "No focus records yet" else "暂无专注记录", modifier = Modifier.fillMaxWidth().padding(top = 16.dp), color = colorScheme.onSurfaceVariantSummary)
+                        }
+                    }
+                }
+            }
+            items(visibleRecords, key = { "record-${it.id}" }) { record ->
+                Card(Modifier.fillMaxWidth()) {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 68.dp).padding(horizontal = 16.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            if (record.mode == Mode.COUNTDOWN) OutlineIcons.Hourglass else OutlineIcons.Timer,
+                            contentDescription = null,
+                            tint = colorScheme.primary,
+                            modifier = Modifier.size(24.dp),
+                        )
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(if (record.mode == Mode.COUNTDOWN) text.filterCountdown else text.filterStopwatch,
+                                fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                            Text(Instant.ofEpochMilli(record.start).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")),
+                                fontSize = 12.sp, color = colorScheme.onSurfaceVariantSummary)
+                            record.focusTag?.let { Text(it, fontSize = 12.sp, color = colorScheme.primary) }
+                        }
+                        Text(duration(focusSecondsInDays(record, days)), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        IconButton(onClick = { deletingRecord = record }, modifier = Modifier.size(48.dp)) {
+                            Icon(OutlineIcons.Delete, contentDescription = if (en) "Delete record" else "删除记录", tint = colorScheme.onSurfaceVariantSummary, modifier = Modifier.size(20.dp))
                         }
                     }
                 }
@@ -358,7 +359,6 @@ fun StatsScreen(controller: WorkspaceController, now: Long, scrollBehavior: Scro
                 else {
                     customStart = range.first().toString()
                     customEnd = range.last().toString()
-                    selectedDate = null
                     editRange = false
                 }
             })
@@ -383,13 +383,11 @@ fun StatsScreen(controller: WorkspaceController, now: Long, scrollBehavior: Scro
 private fun FocusTagChart(totals: List<FocusTagTotal>, english: Boolean, duration: (Long) -> String) {
     val title = if (english) "Focus by project" else "项目时长分布"
     val total = totals.sumOf { it.milliseconds }
-    val primary = colorScheme.primary
     val neutral = colorScheme.onSurfaceVariantSummary
-    val colors = totals.mapIndexed { index, item ->
+    val colors = totals.map { item ->
         when {
             item.tag == null -> neutral
-            index == 0 -> primary
-            else -> Color.hsl((210f + index * 137.508f) % 360f, 0.56f, 0.53f)
+            else -> Color.hsl(Math.floorMod(item.tag.hashCode(), 360).toFloat(), 0.56f, 0.53f)
         }
     }
     Card(Modifier.fillMaxWidth()) {

@@ -26,6 +26,7 @@ import com.pomodorotimer.app.data.MusicQueue
 import com.pomodorotimer.app.data.MusicRepository
 import com.pomodorotimer.app.data.WorkspaceStore
 import com.pomodorotimer.app.domain.MusicMode
+import com.pomodorotimer.app.domain.Language
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -168,14 +169,16 @@ class MusicService : Service() {
     private fun currentMode(): MusicMode =
         WorkspaceStore(this).loadActive()?.state?.settings?.musicMode ?: MusicMode.SINGLE
 
-    private fun syncQueue() {
-        val saved = MusicRepository.loadQueue(this) ?: return
-        if (saved.paths == paths && saved.titles == titles) return
+    private fun syncQueue(): Boolean {
+        val saved = MusicRepository.loadQueue(this) ?: return true
+        if (saved.paths == paths && saved.titles == titles) return true
         val current = paths.getOrNull(index)
         paths = saved.paths
         titles = saved.titles
-        index = paths.indexOf(current).takeIf { it >= 0 } ?: 0
+        val retainedIndex = paths.indexOf(current)
+        index = retainedIndex.coerceAtLeast(0)
         orderMode = null
+        return retainedIndex >= 0
     }
 
     private fun prepareOrder(mode: MusicMode) {
@@ -260,8 +263,9 @@ class MusicService : Service() {
     }
 
     private fun next(automatic: Boolean = false) {
-        syncQueue()
-        if (paths.isEmpty()) return
+        val retained = syncQueue()
+        if (paths.isEmpty()) { stopSelf(); return }
+        if (!retained) { startTrack(); return }
         val mode = currentMode()
         prepareOrder(mode)
         index = MusicQueue.nextIndex(index, playOrder, mode, automatic)
@@ -269,8 +273,9 @@ class MusicService : Service() {
     }
 
     private fun previous() {
-        syncQueue()
-        if (paths.isEmpty()) return
+        val retained = syncQueue()
+        if (paths.isEmpty()) { stopSelf(); return }
+        if (!retained) { startTrack(); return }
         val mode = currentMode()
         prepareOrder(mode)
         val position = playOrder.indexOf(index).coerceAtLeast(0)
@@ -327,7 +332,8 @@ class MusicService : Service() {
     private fun notification(title: String): Notification {
         NotificationChannels.ensure(this)
         val toggle = if (playing) ACTION_PAUSE else ACTION_RESUME
-        val toggleLabel = if (playing) "暂停" else "继续"
+        val english = WorkspaceStore(this).loadActive()?.state?.settings?.language == Language.EN
+        val toggleLabel = if (playing) (if (english) "Pause" else "暂停") else (if (english) "Resume" else "继续")
         val content = PendingIntent.getActivity(
             this,
             0,
@@ -337,14 +343,14 @@ class MusicService : Service() {
         val builder = Notification.Builder(this, NotificationChannels.MUSIC)
             .setSmallIcon(R.drawable.ic_stat_timer)
             .setContentTitle(title.ifBlank { "Pomodoro" })
-            .setContentText("背景音乐")
+            .setContentText(if (english) "Background music" else "背景音乐")
             .setContentIntent(content)
             .setOngoing(playing)
             .setOnlyAlertOnce(true)
         if (NotificationChannels.musicNotificationsEnabled(this)) {
-            builder.addAction(action(ACTION_PREVIOUS, "上一首", 11))
+            builder.addAction(action(ACTION_PREVIOUS, if (english) "Previous" else "上一首", 11))
                 .addAction(action(toggle, toggleLabel, 12))
-                .addAction(action(ACTION_NEXT, "下一首", 13))
+                .addAction(action(ACTION_NEXT, if (english) "Next" else "下一首", 13))
                 .setStyle(Notification.MediaStyle().setMediaSession(session?.sessionToken).setShowActionsInCompactView(0, 1, 2))
         } else {
             // Android still requires a foreground-service notification, but an inactive media

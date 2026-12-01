@@ -18,6 +18,10 @@ import com.pomodorotimer.app.domain.claimTimer
 import com.pomodorotimer.app.domain.rebaseRunningTimer
 import com.pomodorotimer.app.domain.mergeWorkspace
 import com.pomodorotimer.app.domain.mergePendingWorkspace
+import com.pomodorotimer.app.domain.mergeSettings
+import com.pomodorotimer.app.domain.ModeDraft
+import com.pomodorotimer.app.data.WorkspaceSyncWorker
+import com.pomodorotimer.app.service.MusicService
 import org.json.JSONObject
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -80,6 +84,7 @@ class WorkspaceController(context: Context) {
     private var localGeneration = 0L
     private var pendingLocal = store.load(account)?.pending == true
     private var workspaceRevision = store.load(account)?.revision ?: 0L
+    private var syncedSettings = store.load(account)?.syncedSettings
     private var lastClockCheck = 0L
     private var lastFullFetchAt: Long? = null
     private var locallyStartedSinceClockCheck: String? = null
@@ -104,6 +109,7 @@ class WorkspaceController(context: Context) {
         localGeneration++
         pendingLocal = snapshot?.pending == true
         workspaceRevision = snapshot?.revision ?: 0L
+        syncedSettings = snapshot?.syncedSettings
         lastFullFetchAt = null
         locallyStartedSinceClockCheck = null
         cloudSyncStatus = if (account == null) CloudSyncStatus.OFFLINE else CloudSyncStatus.PENDING
@@ -178,15 +184,19 @@ class WorkspaceController(context: Context) {
         if (mode == state.timer.mode) return
         val now = Clock.now()
         val draft = modeDraft(state, now)
-        val departing = draft ?: state
         val prefix = "${account ?: "guest"}:"
-        val destinationKey = prefix + mode.name
-        val saved = drafts.getString(destinationKey, null)?.let { StateCodec.decode(it) }
-        val editor = drafts.edit().remove(destinationKey)
-        if (draft != null) editor.putString(prefix + state.timer.mode.name, StateCodec.encode(draft))
-        else editor.remove(prefix + state.timer.mode.name)
-        editor.apply()
-        commit(switchModeState(departing, saved, mode, device, now))
+        val syncDraft = state.modeDrafts[mode]
+        val storedDraft = if (syncDraft != null) {
+            syncDraft.timer?.let { state.copy(timer = it.copy(device = device), segments = syncDraft.segments) }
+        } else drafts.getString(prefix + mode.name, null)?.let(StateCodec::decode)
+        val usable = storedDraft?.takeUnless { candidate -> state.records.any { it.id == candidate.timer.id } }
+        drafts.edit().remove(prefix + mode.name).remove(prefix + state.timer.mode.name).apply()
+        val updatedDrafts = state.modeDrafts + mapOf(
+            state.timer.mode to ModeDraft(draft?.timer, draft?.segments.orEmpty(), now),
+            mode to ModeDraft(null, emptyList(), now),
+        )
+        val departing = (draft ?: state).copy(modeDrafts = updatedDrafts)
+        commit(switchModeState(departing, usable, mode, device, now))
     }
 
     fun advance(phase: Phase, start: Boolean) {
@@ -311,17 +321,21 @@ class WorkspaceController(context: Context) {
                     val generation = localGeneration
                     val knownRevision = workspaceRevision
                     val remoteChanged = remote != null && remote.revision > knownRevision
-                    val adoptRemote = remoteChanged && remote != null && (
+                    val adoptRemote = remoteChanged && (
                         !pendingLocal || isForeignActive(local.timer, device) ||
                         (isForeignActive(remote.state.timer, device) && local.timer.status == TimerStatus.IDLE) ||
                         (local.timer.id == remote.state.timer.id && local.timer.device != remote.state.timer.device)
                     )
-                    val merged = when {
+                    val mergedWorkspace = when {
                         remote == null -> local
                         adoptRemote -> mergeRemoteTimer(local, remote.state, pendingLocal)
                         pendingLocal && !remoteChanged -> mergePendingWorkspace(local, remote.state)
                         else -> mergeWorkspace(local, remote.state, allowPristine = !pendingLocal)
                     }
+                    val baseSettings = syncedSettings ?: Settings.Default.takeIf { workspaceRevision == 0L }
+                    val merged = if (remote != null && pendingLocal && remoteChanged && baseSettings != null) {
+                        mergedWorkspace.copy(settings = mergeSettings(baseSettings, local.settings, remote.state.settings))
+                    } else mergedWorkspace
                     val saved = if (remote == null || merged != remote.state)
                         client.save(session, merged, remote?.revision ?: 0L, device) else remote
                     if (prefs.getString("session", null) != raw) return
@@ -331,7 +345,10 @@ class WorkspaceController(context: Context) {
                             mergeRemoteTimer(state, saved.state, keepLocalSettings = true)
                         else -> mergePendingWorkspace(state, saved.state)
                     }
-                    acceptSynced(result, saved.state, saved.revision)
+                    val combined = if (generation != localGeneration) {
+                        result.copy(settings = mergeSettings(local.settings, state.settings, saved.state.settings))
+                    } else result
+                    acceptSynced(combined, saved.state, saved.revision)
                     return
                 } catch (_: CloudClient.ConflictException) {
                     // Re-fetch and re-evaluate ownership before retrying.
@@ -405,11 +422,20 @@ class WorkspaceController(context: Context) {
                     if (prefs.getString("session", null) != raw || remote.state.timer.id != targetId ||
                         !isForeignActive(remote.state.timer, device)) return@withLock false
                     val generation = localGeneration
-                    val claimed = claimTimer(mergeRemoteTimer(state, remote.state, pendingLocal), device, Clock.now())
+                    val local = state
+                    val workspace = mergeRemoteTimer(local, remote.state, pendingLocal)
+                    val baseSettings = syncedSettings ?: Settings.Default.takeIf { workspaceRevision == 0L }
+                    val merged = if (pendingLocal && remote.revision > workspaceRevision && baseSettings != null) {
+                        workspace.copy(settings = mergeSettings(baseSettings, local.settings, remote.state.settings))
+                    } else workspace
+                    val claimed = claimTimer(merged, device, Clock.now())
                     val saved = client.save(session, claimed, remote.revision, device)
                     if (prefs.getString("session", null) != raw) return@withLock false
-                    val result = if (generation == localGeneration) saved.state
-                        else mergeRemoteTimer(state, saved.state, true)
+                    val result = if (generation == localGeneration) saved.state else {
+                        mergeRemoteTimer(state, saved.state, keepLocalSettings = true).copy(
+                            settings = mergeSettings(local.settings, state.settings, saved.state.settings),
+                        )
+                    }
                     acceptSynced(result, saved.state, saved.revision)
                     return@withLock true
                 } catch (_: CloudClient.ConflictException) { }
@@ -421,11 +447,12 @@ class WorkspaceController(context: Context) {
 
     private fun acceptSynced(next: AppState, saved: AppState, revision: Long) {
         workspaceRevision = revision
+        syncedSettings = saved.settings
         if (next != state) {
             state = next
-            store.save(account, PersistedWorkspace(next, next != saved, revision))
+            store.save(account, PersistedWorkspace(next, next != saved, revision, syncedSettings))
             syncSystemState(next)
-        } else store.save(account, PersistedWorkspace(next, next != saved, revision))
+        } else store.save(account, PersistedWorkspace(next, next != saved, revision, syncedSettings))
         pendingLocal = next != saved
         cloudSyncStatus = if (pendingLocal) CloudSyncStatus.PENDING else CloudSyncStatus.SYNCED
         if (pendingLocal) requestSync()
@@ -433,10 +460,12 @@ class WorkspaceController(context: Context) {
 
     /** Reloads the workspace after a notification action changed it behind the screen. */
     fun refresh() {
-        val loaded = store.load(account)?.state ?: return
-        if (loaded != state) {
-            state = loaded
-            pendingLocal = true
+        val loaded = store.load(account) ?: return
+        if (loaded.state != state) {
+            state = loaded.state
+            pendingLocal = loaded.pending
+            workspaceRevision = loaded.revision
+            syncedSettings = loaded.syncedSettings
             localGeneration++
             requestSync()
         }
@@ -465,7 +494,8 @@ class WorkspaceController(context: Context) {
         localGeneration++
         requestSync()
         if (appContext.getSharedPreferences("cloud", Context.MODE_PRIVATE).contains("session")) cloudSyncStatus = CloudSyncStatus.PENDING
-        store.save(account, PersistedWorkspace(next, pending = true, revision = workspaceRevision))
+        store.save(account, PersistedWorkspace(next, pending = true, revision = workspaceRevision, syncedSettings = syncedSettings))
+        WorkspaceSyncWorker.enqueue(appContext)
         syncSystemState(next)
     }
 
@@ -491,12 +521,8 @@ class WorkspaceController(context: Context) {
             )
         }
         runCatching { MusicCoordinator.sync(appContext, if (foreign) next.copy(timer = timer.copy(status = TimerStatus.IDLE)) else next) }
-        if (!foreign && (timer.status == TimerStatus.RUNNING || timer.status == TimerStatus.PAUSED)) {
-            runCatching { TimerService.start(appContext) }
-        } else {
-            runCatching { TimerService.stop(appContext) }
-            Reminders.cancel(appContext)
-        }
+        TimerService.sync(appContext, timer, next.settings.notifications, foreign)
+        MusicService.refreshNotificationSettings()
     }
 
 }

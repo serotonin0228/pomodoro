@@ -11,6 +11,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -138,43 +143,34 @@ fun SettingsScreen(
                     },
                 )
                 when (settings.goalType) {
-                    GoalType.DAILY_MINUTES -> SliderPreference(
-                    bottomAction = { Spacer(Modifier.height(14.dp)) },
+                    GoalType.DAILY_MINUTES -> DeferredSlider(
                         title = text.goalDailyMinutes,
-                    startAction = { PreferenceIcon(OutlineIcons.Timer) },
-                        value = settings.dailyGoal.toFloat(),
-                        onValueChange = { value ->
-                            controller.updateSettings { it.copy(dailyGoal = value.toInt()) }
-                        },
+                        icon = OutlineIcons.Timer,
+                        value = settings.dailyGoal,
                         valueRange = 15f..1440f,
                         steps = 94,
-                        valueText = text.minutes(settings.dailyGoal.toLong()),
+                        format = { value -> text.minutes(value.toLong()) },
+                        onCommit = { value -> controller.updateSettings { it.copy(dailyGoal = value) } },
                     )
 
-                    GoalType.DAILY_SESSIONS -> SliderPreference(
-                    bottomAction = { Spacer(Modifier.height(14.dp)) },
+                    GoalType.DAILY_SESSIONS -> DeferredSlider(
                         title = text.goalDailySessions,
-                    startAction = { PreferenceIcon(OutlineIcons.Target) },
-                        value = settings.dailySessions.toFloat(),
-                        onValueChange = { value ->
-                            controller.updateSettings { it.copy(dailySessions = value.toInt()) }
-                        },
+                        icon = OutlineIcons.Target,
+                        value = settings.dailySessions,
                         valueRange = 1f..12f,
                         steps = 10,
-                        valueText = "${settings.dailySessions}",
+                        format = { value -> "${value}" },
+                        onCommit = { value -> controller.updateSettings { it.copy(dailySessions = value) } },
                     )
 
-                    GoalType.WEEKLY_MINUTES -> SliderPreference(
-                    bottomAction = { Spacer(Modifier.height(14.dp)) },
+                    GoalType.WEEKLY_MINUTES -> DeferredSlider(
                         title = text.goalWeeklyMinutes,
-                    startAction = { PreferenceIcon(OutlineIcons.Calendar) },
-                        value = settings.weeklyMinutes.toFloat(),
-                        onValueChange = { value ->
-                            controller.updateSettings { it.copy(weeklyMinutes = value.toInt()) }
-                        },
+                        icon = OutlineIcons.Calendar,
+                        value = settings.weeklyMinutes,
                         valueRange = 60f..3000f,
                         steps = 48,
-                        valueText = text.minutes(settings.weeklyMinutes.toLong()),
+                        format = { value -> text.minutes(value.toLong()) },
+                        onCommit = { value -> controller.updateSettings { it.copy(weeklyMinutes = value) } },
                     )
 
                     GoalType.NONE -> Unit
@@ -185,54 +181,42 @@ fun SettingsScreen(
         item { SettingsHeading(text.sectionTiming) }
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
-                SliderPreference(
-                    bottomAction = { Spacer(Modifier.height(14.dp)) },
-                    title = text.focusLength,
-                    startAction = { PreferenceIcon(OutlineIcons.Alarm) },
-                    value = settings.focusMinutes.toFloat(),
-                    onValueChange = { value ->
-                        controller.updateSettings { it.copy(focusMinutes = value.toInt()) }
-                    },
-                    valueRange = 5f..90f,
-                    steps = 16,
-                    valueText = text.minutes(settings.focusMinutes.toLong()),
-                )
-                SliderPreference(
-                    bottomAction = { Spacer(Modifier.height(14.dp)) },
-                    title = text.shortBreak,
-                    startAction = { PreferenceIcon(OutlineIcons.Hourglass) },
-                    value = settings.breakMinutes.toFloat(),
-                    onValueChange = { value ->
-                        controller.updateSettings { it.copy(breakMinutes = value.toInt()) }
-                    },
-                    valueRange = 1f..30f,
-                    steps = 28,
-                    valueText = text.minutes(settings.breakMinutes.toLong()),
-                )
-                SliderPreference(
-                    bottomAction = { Spacer(Modifier.height(14.dp)) },
-                    title = text.longBreak,
-                    startAction = { PreferenceIcon(OutlineIcons.Clock) },
-                    value = settings.longBreakMinutes.toFloat(),
-                    onValueChange = { value ->
-                        controller.updateSettings { it.copy(longBreakMinutes = value.toInt()) }
-                    },
-                    valueRange = 5f..60f,
-                    steps = 10,
-                    valueText = text.minutes(settings.longBreakMinutes.toLong()),
-                )
-                SliderPreference(
-                    bottomAction = { Spacer(Modifier.height(14.dp)) },
-                    title = text.rounds,
-                    startAction = { PreferenceIcon(OutlineIcons.Repeat) },
-                    value = settings.rounds.toFloat(),
-                    onValueChange = { value ->
-                        controller.updateSettings { it.copy(rounds = value.toInt()) }
-                    },
-                    valueRange = 2f..8f,
-                    steps = 5,
-                    valueText = "${settings.rounds}",
-                )
+                DeferredSlider(
+                        title = text.focusLength,
+                        icon = OutlineIcons.Alarm,
+                        value = settings.focusMinutes,
+                        valueRange = 5f..90f,
+                        steps = 16,
+                        format = { value -> text.minutes(value.toLong()) },
+                        onCommit = { value -> controller.updateSettings { it.copy(focusMinutes = value) } },
+                    )
+                DeferredSlider(
+                        title = text.shortBreak,
+                        icon = OutlineIcons.Hourglass,
+                        value = settings.breakMinutes,
+                        valueRange = 1f..30f,
+                        steps = 28,
+                        format = { value -> text.minutes(value.toLong()) },
+                        onCommit = { value -> controller.updateSettings { it.copy(breakMinutes = value) } },
+                    )
+                DeferredSlider(
+                        title = text.longBreak,
+                        icon = OutlineIcons.Clock,
+                        value = settings.longBreakMinutes,
+                        valueRange = 5f..60f,
+                        steps = 10,
+                        format = { value -> text.minutes(value.toLong()) },
+                        onCommit = { value -> controller.updateSettings { it.copy(longBreakMinutes = value) } },
+                    )
+                DeferredSlider(
+                        title = text.rounds,
+                        icon = OutlineIcons.Repeat,
+                        value = settings.rounds,
+                        valueRange = 2f..8f,
+                        steps = 5,
+                        format = { value -> "${value}" },
+                        onCommit = { value -> controller.updateSettings { it.copy(rounds = value) } },
+                    )
             }
         }
 
@@ -295,4 +279,29 @@ fun SettingsScreen(
 @Composable
 internal fun SettingsHeading(title: String) {
     Text(title, modifier = Modifier.padding(start = 6.dp, top = 12.dp, bottom = 2.dp), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = colorScheme.onSurfaceVariantSummary)
+}
+
+
+@Composable
+private fun DeferredSlider(
+    title: String,
+    icon: ImageVector,
+    value: Int,
+    valueRange: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    format: (Int) -> String,
+    onCommit: (Int) -> Unit,
+) {
+    var draft by remember(value) { mutableFloatStateOf(value.toFloat()) }
+    SliderPreference(
+        title = title,
+        startAction = { PreferenceIcon(icon) },
+        bottomAction = { Spacer(Modifier.height(14.dp)) },
+        value = draft,
+        onValueChange = { draft = it },
+        onValueChangeFinished = { if (draft.toInt() != value) onCommit(draft.toInt()) },
+        valueRange = valueRange,
+        steps = steps,
+        valueText = format(draft.toInt()),
+    )
 }

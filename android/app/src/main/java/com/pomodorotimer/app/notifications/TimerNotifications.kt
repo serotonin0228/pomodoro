@@ -57,14 +57,17 @@ object TimerNotifications {
         return builder.build()
     }
 
-    fun finished(context: Context, phase: Phase, sound: Boolean = true): Notification {
+    fun finished(context: Context, phase: Phase, sound: Boolean, language: Language): Notification {
         NotificationChannels.ensure(context)
-        val title = if (phase == Phase.FOCUS) "专注完成" else "休息结束"
+        val english = language == Language.EN
+        val title = if (phase == Phase.FOCUS) {
+            if (english) "Focus complete" else "专注完成"
+        } else if (english) "Break finished" else "休息结束"
         return Notification.Builder(context, if (sound) NotificationChannels.FINISHED else NotificationChannels.FINISHED_SILENT)
             .setSmallIcon(R.drawable.ic_stat_timer)
             .setColor(Color.BLACK)
             .setContentTitle(title)
-            .setContentText("打开番茄钟查看本次记录")
+            .setContentText(if (english) "Open Pomodoro to see your history" else "打开番茄钟查看本次记录")
             .setAutoCancel(true)
             .setContentIntent(openApp(context))
             .build()

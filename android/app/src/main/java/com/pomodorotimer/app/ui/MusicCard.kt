@@ -31,6 +31,7 @@ import com.pomodorotimer.app.domain.MusicMode
 import com.pomodorotimer.app.service.MusicPlayback
 import com.pomodorotimer.app.service.MusicService
 import com.pomodorotimer.app.ui.i18n.LocalUiText
+import com.pomodorotimer.app.ui.theme.Dimens
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -66,6 +67,16 @@ fun MusicCard(controller: WorkspaceController) {
     var loading by remember(account) { mutableStateOf(account != null && tracks.isEmpty()) }
     var loadFailed by remember(account) { mutableStateOf(false) }
 
+    suspend fun refreshCatalogue(owner: String): List<MusicTrack> {
+        val remote = controller.withCloudSession(owner, client::tracks)
+        if (controller.account == owner) {
+            MusicLibraryCache.save(context, owner, remote)
+            MusicDownloads.catalogueChanged(context, remote)
+            tracks = remote
+        }
+        return remote
+    }
+
     LaunchedEffect(account) {
         if (account == null || !MusicLibraryCache.needsRefresh(context, account)) {
             loading = false
@@ -73,9 +84,7 @@ fun MusicCard(controller: WorkspaceController) {
         }
         for (attempt in 0..1) {
             try {
-                val remote = controller.withCloudSession(account, client::tracks)
-                MusicLibraryCache.save(context, account, remote)
-                tracks = remote
+                refreshCatalogue(account)
                 loading = false
                 return@LaunchedEffect
             } catch (cancelled: CancellationException) {
@@ -107,8 +116,14 @@ fun MusicCard(controller: WorkspaceController) {
             }
         } else if (account != null) {
             MusicDownloads.start(context, track, account, tracks) { progress ->
-                controller.withCloudSession(account) { session ->
-                    client.download(context, session, track, progress)
+                try {
+                    controller.withCloudSession(account) { session ->
+                        client.download(context, session, track, progress)
+                    }
+                } catch (unavailable: MusicClient.TrackUnavailableException) {
+                    refreshCatalogue(account)
+                    // Let the next tap use the newly displayed revision or remove the retired song.
+                    throw unavailable
                 }
             }
         }
@@ -131,7 +146,7 @@ fun MusicCard(controller: WorkspaceController) {
             settings.musicMode.ordinal,
             { index -> controller.updateSettings { it.copy(musicMode = MusicMode.entries[index]) } },
             modifier = Modifier.fillMaxWidth(),
-            cornerRadius = 18.dp,
+            cornerRadius = Dimens.SelectorRadius,
             indication = null,
         )
         Spacer(Modifier.height(8.dp))
@@ -150,18 +165,17 @@ fun MusicCard(controller: WorkspaceController) {
                 summary = detail.takeIf { it.isNotBlank() },
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)),
                 enabled = download?.active != true,
-                onClick = { if (isPlayingTrack) MusicService.pause(context) else playTrack(track) },
                 endActions = {
                     if (download?.active == true) {
                         IconButton(onClick = { MusicDownloads.cancel(track.id) }, modifier = Modifier.size(48.dp)) {
                             Box(contentAlignment = Alignment.Center) {
                                 CircularProgressIndicator(progress = download.progress, size = 30.dp, modifier = Modifier.size(30.dp))
-                                Icon(imageVector = MiuixIcons.Clear, contentDescription = if (english) "Cancel download" else "取消下载", modifier = Modifier.size(15.dp))
+                                Icon(imageVector = MiuixIcons.Clear, contentDescription = (if (english) "Cancel download" else "取消下载") + " " + track.title, modifier = Modifier.size(15.dp))
                             }
                         }
                     } else {
                         IconButton(onClick = { if (isPlayingTrack) MusicService.pause(context) else playTrack(track) }, modifier = Modifier.size(48.dp)) {
-                            Icon(if (isPlayingTrack) OutlineIcons.Pause else if (downloaded) OutlineIcons.Play else OutlineIcons.Download, contentDescription = if (isPlayingTrack) text.pause else if (downloaded) text.play else text.download, tint = colorScheme.primary, modifier = Modifier.size(22.dp))
+                            Icon(if (isPlayingTrack) OutlineIcons.Pause else if (downloaded) OutlineIcons.Play else OutlineIcons.Download, contentDescription = (if (isPlayingTrack) text.pause else if (downloaded) text.play else text.download) + " " + track.title, tint = colorScheme.primary, modifier = Modifier.size(22.dp))
                         }
                     }
                 },

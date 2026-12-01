@@ -56,7 +56,7 @@ class MainActivity : ComponentActivity() {
         val filter = IntentFilter(TimerActionReceiver.ACTION_STATE_CHANGED)
         ContextCompat.registerReceiver(this, stateReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         setContent {
-            val workspace = remember { WorkspaceController(applicationContext) }
+            val workspace = remember { (application as PomodoroApp).workspace }
             SideEffect {
                 controller = workspace
                 showRequestedTab(workspace)

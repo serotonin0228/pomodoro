@@ -45,7 +45,7 @@ class TimerService : Service() {
         val store = WorkspaceStore(this)
         val workspace = store.loadActive()?.state
         val timer = workspace?.timer
-        if (timer == null || isForeignActive(timer, store.deviceId()) || (timer.status != TimerStatus.RUNNING && timer.status != TimerStatus.PAUSED)) {
+        if (timer == null || !workspace.settings.notifications || isForeignActive(timer, store.deviceId()) || (timer.status != TimerStatus.RUNNING && timer.status != TimerStatus.PAUSED)) {
             stopTimer()
             return START_NOT_STICKY
         }
@@ -104,6 +104,21 @@ class TimerService : Service() {
         const val ACTION_START = "com.pomodorotimer.app.action.START_TIMER"
         const val ACTION_STOP = "com.pomodorotimer.app.action.STOP_TIMER"
 
+        fun sync(context: Context, timer: TimerSession, notifications: Boolean, foreign: Boolean = false) {
+            if (foreign || timer.status !in setOf(TimerStatus.RUNNING, TimerStatus.PAUSED)) {
+                stop(context)
+                Reminders.cancel(context)
+                return
+            }
+            // The alarm also works when the ongoing foreground notification is disabled.
+            Reminders.sync(context, timer)
+            if (notifications) {
+                runCatching { start(context) }
+            } else {
+                stop(context)
+            }
+        }
+
         fun start(context: Context) {
             val intent = Intent(context, TimerService::class.java).setAction(ACTION_START)
             context.startForegroundService(intent)
@@ -118,7 +133,7 @@ class TimerService : Service() {
             NotificationChannels.ensure(context)
             if (settings.notifications) {
                 val manager = context.getSystemService(NotificationManager::class.java) ?: return
-                runCatching { manager.notify(TimerNotifications.FINISHED_ID, TimerNotifications.finished(context, phase, settings.sound)) }
+                runCatching { manager.notify(TimerNotifications.FINISHED_ID, TimerNotifications.finished(context, phase, settings.sound, settings.language)) }
             } else if (settings.sound) {
                 runCatching {
                     val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)

@@ -21,14 +21,14 @@ private const val MAX_APK_SIZE = 150L * 1024 * 1024
 internal object AppUpdates {
     suspend fun latest(installedVersion: String): AppUpdate? = withContext(Dispatchers.IO) {
         connect("$DOWNLOADS/latest.json") { connection ->
-            if (connection.responseCode == 404) return@connect null
-            check(connection.responseCode == 200)
+            check(connection.responseCode == 200) { "Update manifest unavailable" }
             val manifest = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
             val version = manifest.getString("version")
             val size = manifest.getLong("size")
-            if (!isNewerVersion(version, installedVersion) || size !in 1..MAX_APK_SIZE) return@connect null
-            val checksum = manifest.optString("sha256").takeIf { it.isNotEmpty() }
-            if (checksum != null && !checksum.matches(Regex("[a-fA-F0-9]{64}"))) return@connect null
+            check(version.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+")) && size in 1..MAX_APK_SIZE) { "Invalid update manifest" }
+            val checksum = manifest.getString("sha256")
+            check(checksum.matches(Regex("[a-fA-F0-9]{64}"))) { "Invalid update checksum" }
+            if (!isNewerVersion(version, installedVersion)) return@connect null
             AppUpdate(version, "$DOWNLOADS/pomodoro-v$version-arm64-v8a.apk", size, checksum)
         }
     }

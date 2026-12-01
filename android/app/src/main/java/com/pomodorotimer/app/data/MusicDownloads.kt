@@ -28,6 +28,10 @@ object MusicDownloads {
     private val jobs = mutableMapOf<String, Job>()
     private var generation = 0L
 
+    fun catalogueChanged(context: Context, tracks: List<MusicTrack>) {
+        if (MusicRepository.reconcileCatalogue(context, tracks)) queueRevision++
+    }
+
     fun cancelAll() {
         generation++
         val activeJobs = jobs.values.toList()

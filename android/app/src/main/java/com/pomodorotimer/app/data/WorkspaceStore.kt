@@ -3,6 +3,7 @@ package com.pomodorotimer.app.data
 import android.content.Context
 import com.pomodorotimer.app.domain.AppState
 import com.pomodorotimer.app.domain.Clock
+import com.pomodorotimer.app.domain.Settings
 import com.pomodorotimer.app.domain.uid
 import org.json.JSONObject
 
@@ -11,6 +12,7 @@ data class PersistedWorkspace(
     val state: AppState,
     val pending: Boolean,
     val revision: Long,
+    val syncedSettings: Settings? = null,
 )
 
 /**
@@ -68,6 +70,7 @@ class WorkspaceStore(context: Context) {
                 state = state,
                 pending = root.optBoolean("pending", false),
                 revision = root.optLong("revision", 0L),
+                syncedSettings = root.optJSONObject("syncedSettings")?.let(StateCodec::settingsFromJson),
             )
         }.getOrNull()
     }
@@ -77,6 +80,7 @@ class WorkspaceStore(context: Context) {
             put("state", JSONObject(StateCodec.encode(workspace.state)))
             put("pending", workspace.pending)
             put("revision", workspace.revision)
+            workspace.syncedSettings?.let { put("syncedSettings", StateCodec.settingsToJson(it)) }
         }
         prefs.edit().putString(key(account), payload.toString()).apply()
     }

@@ -18,6 +18,8 @@ The APK uses a public client key. Keep database passwords, `service_role` and `s
 2. Confirm that the **Data API** is enabled and exposes `public`. The script explicitly grants the required privileges to `authenticated`. Row-level policies restrict each account to its own workspace. On an existing deployment, inspect the installed objects and apply only missing changes.
 3. On a development or staging project, run [`verify.sql`](verify.sql). The script reports `PASS` after checking creation, updates, stale revisions, and isolation between accounts. Its test rows are rolled back.
 
+Apply [the chunked workspace migration](migrations/20261201072919_workspace_chunk_transport.sql) after the base schema on new and existing projects. This allows v1.4.3 and later to sync long histories in smaller requests. It also preserves per-mode timer drafts when older clients save. The migration keeps existing workspace rows and the MCP history format.
+
 The native client authenticates through Supabase Auth and polls the Data API over REST. A write supplies the previous revision to `save_workspace`; the client fetches and merges again on a conflict. The server clock helps align the timer across devices. The schema retains a Realtime publication for compatibility with earlier clients.
 
 See [API keys](https://supabase.com/docs/guides/api/api-keys), [Data API grants](https://supabase.com/docs/guides/api/securing-your-api), and [row-level security](https://supabase.com/docs/guides/database/postgres/row-level-security).

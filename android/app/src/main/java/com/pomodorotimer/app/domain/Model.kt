@@ -82,6 +82,8 @@ data class Settings(
     }
 }
 
+data class ModeDraft(val timer: TimerSession?, val segments: List<Segment>, val updatedAt: Long)
+
 data class AppState(
     val timer: TimerSession,
     val records: List<FocusRecord>,
@@ -90,6 +92,7 @@ data class AppState(
     val round: Int,
     val updatedAt: Long,
     val focusTags: List<String> = emptyList(),
+    val modeDrafts: Map<Mode, ModeDraft> = emptyMap(),
 )
 
 const val MAX_FOCUS_TAG_LENGTH = 40

@@ -33,6 +33,13 @@ fun recordsInDays(records: List<FocusRecord>, days: List<LocalDate>, zone: ZoneI
     return records.filter { record -> !record.deleted && record.segments.any { it.end > start && it.start < end } }
 }
 
+fun focusSecondsInDays(record: FocusRecord, days: List<LocalDate>, zone: ZoneId = ZoneId.systemDefault()): Long {
+    if (days.isEmpty()) return 0
+    val start = days.first().atStartOfDay(zone).toInstant().toEpochMilli()
+    val end = days.last().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+    return record.segments.sumOf { (minOf(end, it.end) - maxOf(start, it.start)).coerceAtLeast(0) } / 1000
+}
+
 data class FocusTagTotal(val tag: String?, val milliseconds: Long)
 
 private data class TaggedSegment(val start: Long, val end: Long, val tag: String?)

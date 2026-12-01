@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { type Session, summarize, validateRange } from './history.ts'
+import { type Session, sessionsInRange, summarize, validateRange } from './history.ts'
 
 Deno.test('summary clips spans and counts overlapping focus time once', () => {
   const sessions: Session[] = [
@@ -27,4 +27,17 @@ Deno.test('range accepts explicit offsets and rejects backward or oversized wind
   })
   assert.equal(validateRange('2026-11-30T00:00:00Z', '2026-11-29T00:00:00Z'), null)
   assert.equal(validateRange('2024-01-01T00:00:00Z', '2026-01-01T00:00:00Z'), null)
+})
+
+
+Deno.test('pause-only intersections are excluded and visible stretches are clipped', () => {
+  const sessions: Session[] = [{
+    start: 1000, end: 9000, seconds: 4, mode: 'stopwatch',
+    segments: [{ start: 1000, end: 3000 }, { start: 7000, end: 9000 }],
+  }]
+  assert.equal(summarize(sessions, { start: 3000, end: 7000 }).completedSessions, 0)
+  assert.deepEqual(sessionsInRange(sessions, { start: 2000, end: 8000 }), [{
+    start: 2000, end: 8000, seconds: 2, mode: 'stopwatch',
+    segments: [{ start: 2000, end: 3000 }, { start: 7000, end: 8000 }],
+  }])
 })

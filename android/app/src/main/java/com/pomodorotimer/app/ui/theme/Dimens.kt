@@ -10,6 +10,8 @@ import androidx.compose.ui.unit.sp
  * instead of inventing its own numbers.
  */
 object Dimens {
+    val SelectorRadius = 18.dp
+
     /** Horizontal page gutter, applied once by the scrolling list. */
     val Gutter = 12.dp
 

@@ -52,6 +52,21 @@ object MusicRepository {
         }.getOrNull()
     }
 
+    /** Retain only downloaded versions that are still present in the refreshed catalogue. */
+    fun reconcileCatalogue(context: Context, tracks: List<MusicTrack>): Boolean {
+        val queue = loadQueue(context) ?: return false
+        val previousPaths = queue.trackIds.zip(queue.paths).toMap()
+        val entries = tracks.mapNotNull { track ->
+            val path = previousPaths[track.id] ?: return@mapNotNull null
+            if (!path.endsWith("-${track.revision}.mp3") || !java.io.File(path).isFile) return@mapNotNull null
+            Triple(track.id, path, track.title)
+        }
+        val updated = Queue(entries.map { it.second }, entries.map { it.third }, entries.map { it.first })
+        if (queue == updated) return false
+        saveQueue(context, updated)
+        return true
+    }
+
     /** The stored queue is already in play order, so the position is simply the id's index. */
     fun startIndex(queue: Queue, trackId: String?): Int {
         if (trackId == null) return 0

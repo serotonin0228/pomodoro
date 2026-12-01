@@ -1,8 +1,17 @@
 name: Build Android APK
 
 on:
+  pull_request:
+    paths:
+      - android/**
+      - .github/workflows/build-android.yml
   workflow_dispatch:
     inputs:
+      ui_tests:
+        description: Run timer UI checks on the Android emulator
+        required: false
+        type: boolean
+        default: false
       sign:
         description: Sign an arm64 release with the configured project key
         required: true
@@ -20,7 +29,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     if: ${{ !inputs.sign || github.ref == 'refs/heads/main' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -57,7 +66,31 @@ jobs:
 
       - name: Test and build debug APK
         working-directory: android
-        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
+        run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+
+      - name: Test portrait and landscape UI
+        if: ${{ github.event_name == 'pull_request' || inputs.ui_tests }}
+        working-directory: android
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo chmod a+rw /dev/kvm
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$sdkmanager" --sdk_root="$ANDROID_HOME" emulator "system-images;android-35;google_apis;x86_64"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
+            --name pomodoro-ci --package "system-images;android-35;google_apis;x86_64" --device pixel_6
+          "$ANDROID_HOME/emulator/emulator" -avd pomodoro-ci -no-window -no-audio -no-boot-anim \
+            -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          adb="$ANDROID_HOME/platform-tools/adb"
+          trap '"$adb" emu kill || true' EXIT
+          timeout 180 "$adb" wait-for-device
+          for attempt in {1..90}; do
+            [[ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" != 1 ]] || break
+            sleep 2
+          done
+          test "$("$adb" shell getprop sys.boot_completed | tr -d '\r')" = 1
+          "$adb" shell input keyevent 82
+          gradle --no-daemon :app:connectedDebugAndroidTest
 
       - name: Build and verify signed APK
         if: ${{ inputs.sign }}
@@ -133,17 +166,35 @@ jobs:
           remote="https://github.com/$GITHUB_REPOSITORY.git"
           git -c 'credential.helper=!gh auth git-credential' clone --quiet --depth 1 --branch apk-distribution "$remote" distribution
           current="$(jq -er .version distribution/focus/latest.json)"
-          [[ "$version" != "$current" && "$(printf '%s\n' "$current" "$version" | sort -V | tail -1)" == "$version" ]]
-          test ! -e "distribution/focus/$name"
-          gh release create "$tag" "$apk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes --draft
+          [[ "$(printf '%s\n' "$current" "$version" | sort -V | tail -1)" == "$version" ]]
+          sha256="$(sha256sum "$apk" | cut -d' ' -f1)"
+          if [[ "$version" == "$current" ]]; then
+            [[ "$sha256" == "$(jq -er .sha256 distribution/focus/latest.json)" ]]
+            cmp "$apk" "distribution/focus/$name"
+          fi
+
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json tagName >/dev/null 2>&1; then
+            if gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft | grep -Fxq true; then
+              if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fxq "$name"; then
+                gh release upload "$tag" "$apk" --repo "$GITHUB_REPOSITORY"
+              fi
+            fi
+          else
+            gh release create "$tag" "$apk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes --draft
+          fi
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft | grep -Fxq true; then
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$name" --output draft.apk
+            cmp "$apk" draft.apk
+          fi
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
           curl -fsSL --retry 4 --retry-all-errors --max-time 60 \
             "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$name" -o released.apk
           cmp "$apk" released.apk
+          if [[ "$version" == "$current" ]]; then exit 0; fi
 
           cp "$apk" "distribution/focus/$name"
           jq -n --arg version "$version" --argjson size "$(stat -c %s "$apk")" \
-            --arg sha256 "$(sha256sum "$apk" | cut -d' ' -f1)" \
+            --arg sha256 "$sha256" \
             '{version: $version, size: $size, sha256: $sha256}' > distribution/focus/latest.json
           git -C distribution add "focus/$name" focus/latest.json
           git -C distribution -c user.name='github-actions[bot]' \

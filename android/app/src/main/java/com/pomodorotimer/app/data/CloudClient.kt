@@ -1,9 +1,13 @@
 package com.pomodorotimer.app.data
 
 import com.pomodorotimer.app.domain.AppState
+import android.util.Base64
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import org.json.JSONTokener
+import java.util.UUID
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
@@ -18,6 +22,8 @@ class CloudClient(
     data class Session(val userId: String, val accessToken: String, val refreshToken: String)
     data class CloudRow(val revision: Long, val state: AppState, val writer: String)
     class ConflictException : Exception("SYNC_CONFLICT")
+    private class MissingChunkTransport : Exception()
+    class InvalidCredentialsException : Exception("INVALID_CREDENTIALS")
     class AuthExpiredException : Exception("AUTH_EXPIRED")
 
     val configured: Boolean get() = baseUrl.isNotBlank() && anonKey.isNotBlank()
@@ -48,6 +54,40 @@ class CloudClient(
     }
 
     suspend fun fetch(session: Session, afterRevision: Long? = null): CloudRow? = withContext(Dispatchers.IO) {
+        val info = try {
+            val filter = afterRevision?.let { "?after_revision=$it" }.orEmpty()
+            val raw = request("GET", "/rest/v1/rpc/workspace_info$filter", null, session.accessToken)
+            if (raw.trim() == "null") return@withContext null
+            JSONObject(raw)
+        } catch (_: MissingChunkTransport) {
+            return@withContext fetchWorkspaceRow(session, afterRevision)
+        }
+        val revision = info.getLong("revision")
+        val length = info.getInt("length")
+        if (length <= SMALL_WORKSPACE_CHARS) {
+            val decoded = fetchWorkspaceRow(session, afterRevision)
+            if (decoded == null || decoded.revision != revision) throw ConflictException()
+            return@withContext decoded
+        }
+        val payload = StringBuilder()
+        var position = 0
+        while (position < length) {
+            ensureActive()
+            val raw = request(
+                "GET", "/rest/v1/rpc/workspace_read_chunk?expected_revision=$revision&start_at=$position",
+                null, session.accessToken,
+            )
+            val part = JSONTokener(raw).nextValue() as? String ?: throw ConflictException()
+            if (part.isEmpty()) throw ConflictException()
+            payload.append(part)
+            position += part.codePointCount(0, part.length)
+        }
+        check(position == length) { "Incomplete workspace" }
+        val state = StateCodec.decode(payload.toString()) ?: error("Invalid cloud workspace")
+        CloudRow(revision, state, info.getString("writer"))
+    }
+
+    private fun fetchWorkspaceRow(session: Session, afterRevision: Long?): CloudRow? {
         val filter = afterRevision?.let { "&revision=gt.$it" }.orEmpty()
         val raw = request(
             "GET",
@@ -56,36 +96,47 @@ class CloudClient(
             session.accessToken,
         )
         val array = org.json.JSONArray(raw)
-        if (array.length() == 0) return@withContext null
+        if (array.length() == 0) return null
         val row = array.getJSONObject(0)
         val state = StateCodec.decode(row.getJSONObject("payload").toString())
             ?: throw IllegalStateException("Invalid cloud workspace")
-        CloudRow(
-            revision = row.optLong("revision", 1L),
-            state = state,
-            writer = row.optString("writer"),
-        )
+        return CloudRow(row.optLong("revision", 1L), state, row.optString("writer"))
     }
 
     suspend fun save(session: Session, state: AppState, revision: Long, device: String): CloudRow =
         withContext(Dispatchers.IO) {
-            val body = JSONObject().apply {
-                put("expected_revision", revision)
-                put("new_payload", JSONObject(StateCodec.encode(state)))
-                put("device_id", device)
-            }.toString()
-            val raw = runCatching {
-                request("POST", "/rest/v1/rpc/save_workspace", body, session.accessToken)
-            }.getOrElse { error ->
-                if (error.message?.contains("SYNC_CONFLICT") == true) throw ConflictException()
-                throw error
+            val payload = StateCodec.encode(state)
+            val bytes = payload.toByteArray(Charsets.UTF_8)
+            val revisionArgs = JSONObject().put("expected_revision", revision).put("device_id", device)
+            val result = if (bytes.size > SMALL_WORKSPACE_CHARS) try {
+                val upload = UUID.randomUUID().toString()
+                val chunks = Base64.encodeToString(bytes, Base64.NO_WRAP).chunked(180_000)
+                chunks.forEachIndexed { index, chunk ->
+                    ensureActive()
+                    val body = JSONObject().put("upload", upload).put("part_index", index).put("chunk", chunk)
+                    request("POST", "/rest/v1/rpc/workspace_put_chunk", body.toString(), session.accessToken)
+                }
+                ensureActive()
+                val body = revisionArgs.put("upload", upload).put("chunk_count", chunks.size)
+                JSONObject(workspaceWrite("workspace_save_chunks", body, session))
+            } catch (_: MissingChunkTransport) {
+                JSONObject(workspaceWrite("save_workspace", JSONObject().put("expected_revision", revision).put("device_id", device).put("new_payload", JSONObject(payload)), session))
+            } else {
+                JSONObject(workspaceWrite("save_workspace", revisionArgs.put("new_payload", JSONObject(payload)), session))
             }
-            val row = JSONObject(raw)
             CloudRow(
-                revision = row.optLong("revision", revision + 1),
-                state = StateCodec.decode(row.getJSONObject("payload").toString()) ?: state,
-                writer = row.optString("writer"),
+                revision = result.optLong("revision", revision + 1),
+                state = result.optJSONObject("payload")?.let { StateCodec.decode(it.toString()) } ?: state,
+                writer = result.optString("writer"),
             )
+        }
+
+    private fun workspaceWrite(path: String, body: JSONObject, session: Session): String =
+        try {
+            request("POST", "/rest/v1/rpc/$path", body.toString(), session.accessToken)
+        } catch (error: IllegalStateException) {
+            if (error.message?.contains("SYNC_CONFLICT") == true) throw ConflictException()
+            throw error
         }
 
     /** Server-corrected clock, used to align records made on different devices. */
@@ -123,7 +174,12 @@ class CloudClient(
             }.orEmpty()
             if (code !in 200..299) {
                 if (code == 401 && token != null) throw AuthExpiredException()
-                val message = runCatching { JSONObject(text).optString("message") }.getOrDefault("")
+                if (code == 404 && path.startsWith("/rest/v1/rpc/workspace_")) throw MissingChunkTransport()
+                val error = runCatching { JSONObject(text) }.getOrNull()
+                if (path.endsWith("grant_type=password") && error?.optString("error_code") == "invalid_credentials") {
+                    throw InvalidCredentialsException()
+                }
+                val message = error?.optString("message").orEmpty()
                 throw IllegalStateException(if (message.isNotBlank()) message else "HTTP $code")
             }
             return text
@@ -133,6 +189,7 @@ class CloudClient(
     }
 
     companion object {
+        private const val SMALL_WORKSPACE_CHARS = 240_000
         /** Reads the deployment settings baked into the build; empty means cloud is off. */
         fun fromBuildConfig(url: String, key: String): CloudClient = CloudClient(url, key)
     }

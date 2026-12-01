@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import com.pomodorotimer.app.data.PersistedWorkspace
 import com.pomodorotimer.app.data.WorkspaceStore
+import com.pomodorotimer.app.data.WorkspaceSyncWorker
 import com.pomodorotimer.app.data.MusicCoordinator
 import com.pomodorotimer.app.focus.FocusGuardStore
 import com.pomodorotimer.app.domain.remaining
@@ -39,7 +40,6 @@ class TimerActionReceiver : BroadcastReceiver() {
             ACTION_PAUSE -> {
                 if (current.timer.status == TimerStatus.RUNNING) {
                     persist(context, store, pauseState(current, now))
-                    TimerService.start(context)
                 }
             }
 
@@ -53,7 +53,6 @@ class TimerActionReceiver : BroadcastReceiver() {
                             updatedAt = now,
                         ),
                     )
-                    TimerService.start(context)
                 }
             }
 
@@ -74,16 +73,17 @@ class TimerActionReceiver : BroadcastReceiver() {
                         segments = emptyList(),
                     ),
                 )
-                TimerService.stop(context)
             }
         }
     }
 
     private fun persist(context: Context, store: WorkspaceStore, state: com.pomodorotimer.app.domain.AppState) {
         val account = store.activeAccount()
-        val revision = store.load(account)?.revision ?: 0L
-        store.save(account, PersistedWorkspace(state, pending = true, revision = revision))
+        val previous = store.load(account)
+        store.save(account, PersistedWorkspace(state, pending = true, revision = previous?.revision ?: 0L, syncedSettings = previous?.syncedSettings))
+        WorkspaceSyncWorker.enqueue(context)
         val timer = state.timer
+        TimerService.sync(context, timer, state.settings.notifications)
         FocusGuardStore.session(context, timer.id, timer.status.name.lowercase(), timer.phase.name.lowercase(),
             timer.mode == Mode.COUNTDOWN, remaining(timer, Clock.now()) * 1000)
         runCatching { MusicCoordinator.sync(context, state) }

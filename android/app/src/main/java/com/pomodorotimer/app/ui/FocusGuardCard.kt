@@ -4,14 +4,8 @@ import android.content.Context
 import android.content.ComponentName
 import android.content.Intent
 import android.provider.Settings
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.width
@@ -35,9 +29,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pomodorotimer.app.focus.AppSelection
 import com.pomodorotimer.app.focus.FocusGuardService
@@ -47,7 +38,6 @@ import com.pomodorotimer.app.ui.i18n.LocalUiText
 import com.pomodorotimer.app.ui.theme.Dimens
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
@@ -146,7 +136,6 @@ fun FocusGuardCard(controller: WorkspaceController) {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PackagePicker(context: Context, mode: String, onClose: () -> Unit) {
     val prefs = remember { FocusGuardStore.prefs(context) }
@@ -165,65 +154,38 @@ private fun PackagePicker(context: Context, mode: String, onClose: () -> Unit) {
         prefs.edit().putStringSet(key, next).apply()
     }
 
-    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
-    val density = LocalDensity.current
-    val keyboardHeight = with(density) { WindowInsets.ime.getBottom(this).toDp() }
-    val rowHeight = 64.dp
-    val available = (screenHeight - keyboardHeight - 390.dp).coerceIn(rowHeight, rowHeight * 4)
-    val visibleRows = (available / rowHeight).toInt().coerceIn(1, 4)
-    val listMaxHeight = rowHeight * visibleRows
     val listState = rememberLazyListState()
     LaunchedEffect(query) { listState.scrollToItem(0) }
-    Column(modifier = Modifier.fillMaxWidth()) {
-        TextField(
-            value = query, onValueChange = { query = it },
-            label = if (english) "Search apps" else "搜索应用", useLabelAsPlaceholder = true,
-            modifier = Modifier.fillMaxWidth(), singleLine = true,
-        )
-        Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            TextButton(text = if (english) "Select all" else "全选", onClick = { save(AppSelection.selectAll(selected, visibleIds)) }, modifier = Modifier.weight(1f), enabled = visibleIds.isNotEmpty())
-            TextButton(text = if (english) "Invert" else "反选", onClick = { save(AppSelection.invert(selected, visibleIds)) }, modifier = Modifier.weight(1f), enabled = visibleIds.isNotEmpty())
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item {
+            TextField(
+                value = query, onValueChange = { query = it },
+                label = if (english) "Search apps" else "搜索应用", useLabelAsPlaceholder = true,
+                modifier = Modifier.fillMaxWidth(), singleLine = true,
+            )
         }
-        Spacer(Modifier.height(12.dp))
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxWidth().heightIn(max = listMaxHeight),
-            flingBehavior = rememberSnapFlingBehavior(lazyListState = listState),
-            contentPadding = PaddingValues(0.dp),
-        ) {
-            items(visible, key = { it.first }) { app ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = rowHeight)
-                        .padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = app.second,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Switch(
-                        checked = app.first in selected,
-                        onCheckedChange = { checked ->
-                            val next = selected.toMutableSet()
-                            if (checked) next.add(app.first) else next.remove(app.first)
-                            save(next)
-                        },
-                    )
-                }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TextButton(text = if (english) "Select all" else "全选", onClick = { save(AppSelection.selectAll(selected, visibleIds)) }, modifier = Modifier.weight(1f), enabled = visibleIds.isNotEmpty())
+                TextButton(text = if (english) "Invert" else "反选", onClick = { save(AppSelection.invert(selected, visibleIds)) }, modifier = Modifier.weight(1f), enabled = visibleIds.isNotEmpty())
             }
         }
-        Spacer(Modifier.height(16.dp))
-        TextButton(
-            text = LocalUiText.current.done,
-            onClick = onClose,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        items(visible, key = { it.first }) { app ->
+            SwitchPreference(
+                title = app.second,
+                checked = app.first in selected,
+                onCheckedChange = { checked ->
+                    save(if (checked) selected + app.first else selected - app.first)
+                },
+            )
+        }
+        item {
+            TextButton(text = LocalUiText.current.done, onClick = onClose, modifier = Modifier.fillMaxWidth())
+        }
     }
 }
 

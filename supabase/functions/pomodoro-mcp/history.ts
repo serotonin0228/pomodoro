@@ -14,7 +14,24 @@ export function validateRange(start: string, end: string): Interval | null {
   return { start: from, end: to }
 }
 
+export function sessionsInRange(sessions: Session[], range: Interval): Session[] {
+  return sessions.flatMap((session) => {
+    const segments = session.segments.map(({ start, end }) => ({
+      start: Math.max(range.start, start), end: Math.min(range.end, end),
+    })).filter(({ start, end }) => end > start)
+    if (!segments.length) return []
+    return [{
+      ...session,
+      start: Math.min(...segments.map(({ start }) => start)),
+      end: Math.max(...segments.map(({ end }) => end)),
+      seconds: Math.floor(segments.reduce((total, { start, end }) => total + end - start, 0) / 1000),
+      segments,
+    }]
+  })
+}
+
 export function summarize(sessions: Session[], range: Interval) {
+  sessions = sessionsInRange(sessions, range)
   const spans = sessions.flatMap(({ segments, focusTag }) => segments.map(({ start, end }) => ({
     start: Math.max(range.start, start), end: Math.min(range.end, end), tag: focusTag ?? null,
   }))).filter(({ start, end }) => end > start)

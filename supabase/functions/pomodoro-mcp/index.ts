@@ -3,7 +3,7 @@ import { pipeline } from 'npm:@supabase/middleware@1.0.0'
 import { withOAuthProtectedResource, withSupabase } from 'npm:@supabase/server@1.9.2'
 import { z } from 'npm:zod@4.6.7'
 
-import { summarize, validateRange } from './history.ts'
+import { sessionsInRange, summarize, validateRange } from './history.ts'
 
 const interval = z.object({ start: z.int(), end: z.int() })
 const sessionsSchema = z.array(interval.extend({
@@ -73,7 +73,8 @@ const handler = pipeline([
         offset: z.int().nonnegative().max(20_000).default(0),
       }),
     }, async ({ start, end, limit, offset }) => {
-      const { sessions } = await load(start, end)
+      const { range, sessions: allSessions } = await load(start, end)
+      const sessions = sessionsInRange(allSessions, range).sort((a, b) => b.start - a.start)
       const page = sessions.slice(offset, offset + limit)
       return result({
         start, end,

@@ -88,4 +88,19 @@ class WorkspaceMergeTest {
         assertEquals(emptyList<FocusRecord>(), merged.records)
     }
 
+    @Test fun separateSettingsChangesSurviveTheMerge() {
+        val base = Settings.Default
+        val merged = mergeSettings(base, base.copy(focusMinutes = 45), base.copy(theme = ThemeMode.DARK))
+        org.junit.Assert.assertEquals(45, merged.focusMinutes)
+        org.junit.Assert.assertEquals(ThemeMode.DARK, merged.theme)
+    }
+
+    @Test fun clearingADraftRemainsAuthoritativeAfterSync() {
+        val old = initialState("old", now = 1)
+        val saved = ModeDraft(old.timer.copy(status = TimerStatus.PAUSED), emptyList(), 10)
+        val cleared = ModeDraft(null, emptyList(), 12)
+        val local = old.copy(modeDrafts = mapOf(Mode.COUNTDOWN to cleared))
+        val remote = old.copy(modeDrafts = mapOf(Mode.COUNTDOWN to saved))
+        org.junit.Assert.assertEquals(cleared, mergeWorkspace(local, remote).modeDrafts[Mode.COUNTDOWN])
+    }
 }

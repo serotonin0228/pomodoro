@@ -26,6 +26,8 @@ class MusicClient(
     private val anonKey: String,
 ) {
 
+    class TrackUnavailableException : Exception("TRACK_UNAVAILABLE")
+
     val configured: Boolean get() = baseUrl.isNotBlank() && anonKey.isNotBlank()
 
     suspend fun tracks(session: CloudClient.Session): List<MusicTrack> = withContext(Dispatchers.IO) {
@@ -72,6 +74,7 @@ class MusicClient(
         try {
             val code = connection.responseCode
             if (code == 401) throw CloudClient.AuthExpiredException()
+            if (code == 404) throw TrackUnavailableException()
             if (code !in 200..299) return@withContext null
             val partial = File.createTempFile("track-", ".part", dir)
             try {

@@ -2,6 +2,9 @@ package com.pomodorotimer.app.ui
 
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -120,8 +123,11 @@ fun CloudCard(controller: WorkspaceController) {
                 }
             } catch (cancel: kotlinx.coroutines.CancellationException) {
                 throw cancel
+            } catch (_: CloudClient.InvalidCredentialsException) {
+                password = ""
+                message = if (en) "Incorrect email or password" else "邮箱或密码不正确"
             } catch (_: Exception) {
-                message = text.syncError
+                message = if (en) "Could not sign in. Check your connection and try again." else "无法连接账号服务，请稍后重试。"
             } finally {
                 busy = false
             }
@@ -137,8 +143,8 @@ fun CloudCard(controller: WorkspaceController) {
         )
     }
 
-    WindowDialog(show = showAccount, title = accountTitle, onDismissRequest = { if (!busy) showAccount = false }) {
-        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    WindowDialog(show = showAccount, title = accountTitle, onDismissRequest = { if (!busy) { showAccount = false; password = "" } }) {
+        Column(modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (!client.configured) {
                 Text(text.notConfigured)
             } else if (session == null) {

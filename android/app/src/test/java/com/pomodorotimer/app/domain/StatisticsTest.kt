@@ -56,4 +56,9 @@ class StatisticsTest {
         }
     }
 
+    @Test fun focusDurationClipsRecordsAtMidnight() {
+        val start = at(1, 23)
+        val end = at(2, 1)
+        assertEquals(3_600L, focusSecondsInDays(record("a", start, end), listOf(LocalDate.of(2026, 1, 2)), zone))
+    }
 }

@@ -23,7 +23,7 @@ import com.pomodorotimer.app.domain.displaySeconds
 import com.pomodorotimer.app.domain.isForeignActive
 import com.pomodorotimer.app.domain.initialState
 import com.pomodorotimer.app.service.TimerActionReceiver
-import com.pomodorotimer.app.ui.WorkspaceController
+import com.pomodorotimer.app.PomodoroApp
 import com.pomodorotimer.app.ui.i18n.uiText
 
 class TimerWidget : AppWidgetProvider() {
@@ -45,7 +45,8 @@ class TimerWidget : AppWidgetProvider() {
             refresh(context)
             return
         }
-        val controller = WorkspaceController(context)
+        val controller = (context.applicationContext as PomodoroApp).workspace
+        controller.refresh()
         if (!controller.isRemoteActive) {
             controller.primary()
             context.sendBroadcast(Intent(TimerActionReceiver.ACTION_STATE_CHANGED).setPackage(context.packageName))

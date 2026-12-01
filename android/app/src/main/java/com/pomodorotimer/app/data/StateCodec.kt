@@ -4,6 +4,7 @@ import com.pomodorotimer.app.domain.AppState
 import com.pomodorotimer.app.domain.FocusRecord
 import com.pomodorotimer.app.domain.GoalType
 import com.pomodorotimer.app.domain.Mode
+import com.pomodorotimer.app.domain.ModeDraft
 import com.pomodorotimer.app.domain.MusicMode
 import com.pomodorotimer.app.domain.Phase
 import com.pomodorotimer.app.domain.Segment
@@ -33,6 +34,15 @@ object StateCodec {
         put("round", state.round)
         put("updatedAt", state.updatedAt)
         put("focusTags", JSONArray(state.focusTags))
+        put("modeDrafts", JSONObject().apply {
+            state.modeDrafts.forEach { (mode, draft) ->
+                put(mode.name, JSONObject().apply {
+                    put("timer", draft.timer?.let(::timerToJson) ?: JSONObject.NULL)
+                    put("segments", segmentsToJson(draft.segments))
+                    put("updatedAt", draft.updatedAt)
+                })
+            }
+        })
     }.toString()
 
     fun decode(text: String): AppState? = runCatching {
@@ -47,6 +57,16 @@ object StateCodec {
             focusTags = root.optJSONArray("focusTags")?.let { tags ->
                 (0 until tags.length()).mapNotNull { (tags.opt(it) as? String)?.let(::normalizeFocusTag) }
                     .distinct().sorted()
+            }.orEmpty(),
+            modeDrafts = root.optJSONObject("modeDrafts")?.let { drafts ->
+                Mode.entries.mapNotNull { mode ->
+                    val item = drafts.optJSONObject(mode.name) ?: return@mapNotNull null
+                    mode to ModeDraft(
+                        item.optJSONObject("timer")?.let(::timerFromJson)?.takeIf { it.mode == mode && it.status == TimerStatus.PAUSED },
+                        item.optJSONArray("segments").toSegments(),
+                        item.optLong("updatedAt"),
+                    )
+                }.toMap()
             }.orEmpty(),
         )
     }.getOrNull()
@@ -133,7 +153,7 @@ object StateCodec {
 
     // ------------------------------------------------------------ settings
 
-    private fun settingsToJson(s: Settings) = JSONObject().apply {
+    internal fun settingsToJson(s: Settings) = JSONObject().apply {
         put("focusMinutes", s.focusMinutes)
         put("breakMinutes", s.breakMinutes)
         put("longBreakMinutes", s.longBreakMinutes)
@@ -165,7 +185,7 @@ object StateCodec {
         put("language", if (s.language == Language.ZH) "zh" else "en")
     }
 
-    private fun settingsFromJson(o: JSONObject?): Settings {
+    internal fun settingsFromJson(o: JSONObject?): Settings {
         val d = Settings.Default
         if (o == null) return d
         return Settings(

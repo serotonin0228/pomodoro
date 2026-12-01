@@ -47,6 +47,7 @@ import com.pomodorotimer.app.domain.elapsed
 import com.pomodorotimer.app.domain.normalizeFocusTag
 import com.pomodorotimer.app.service.MusicPlayback
 import com.pomodorotimer.app.ui.i18n.LocalUiText
+import com.pomodorotimer.app.ui.theme.Dimens
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -118,7 +119,7 @@ fun TimerScreen(
                 if (timer.mode != mode) controller.changeMode(mode)
             },
             modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth(),
-            cornerRadius = 18.dp,
+            cornerRadius = Dimens.SelectorRadius,
             indication = null,
         )
     }
@@ -163,7 +164,7 @@ fun TimerScreen(
                     verticalArrangement = Arrangement.spacedBy(gap),
                 ) {
                     modePicker()
-                    TimerClock(clockText, totalDots, state.round % rounds, Modifier.weight(1f), compact = true)
+                    TimerClock(clockText, if (timer.mode == Mode.STOPWATCH) 7 else 5, totalDots, state.round % rounds, Modifier.weight(1f), compact = true)
                 }
                 Column(
                     Modifier.weight(1f),
@@ -176,7 +177,20 @@ fun TimerScreen(
                 }
             }
         } else {
-            Column(
+            val tiny = maxHeight < 265.dp || (LocalDensity.current.fontScale >= 1.5f && maxHeight < 360.dp)
+            if (tiny) {
+                Column(
+                    Modifier.widthIn(max = 720.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    modePicker()
+                    TimerClock(clockText, if (timer.mode == Mode.STOPWATCH) 7 else 5, totalDots, state.round % rounds, Modifier.height(104.dp), compact = true)
+                    projectPicker()
+                    timerActions(true)
+                    musicPicker()
+                }
+            } else Column(
                 panel,
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(gap),
@@ -187,7 +201,7 @@ fun TimerScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(gap, Alignment.CenterVertically),
                 ) {
-                    TimerClock(clockText, totalDots, state.round % rounds, Modifier.weight(1f, fill = false), compact)
+                    TimerClock(clockText, if (timer.mode == Mode.STOPWATCH) 7 else 5, totalDots, state.round % rounds, Modifier.weight(1f, fill = false), compact)
                     projectPicker()
                     timerActions(compact)
                 }
@@ -254,6 +268,7 @@ fun TimerScreen(
 @Composable
 private fun TimerClock(
     clockText: String,
+    minimumDigits: Int,
     dots: Int,
     completedDots: Int,
     modifier: Modifier,
@@ -262,9 +277,9 @@ private fun TimerClock(
     val dotHeight = if (compact) 14.dp else 22.dp
     BoxWithConstraints(modifier.widthIn(max = 440.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
         val scale = LocalDensity.current.fontScale
-        val byWidth = maxWidth.value / (clockText.length * 0.66f * scale)
+        val byWidth = maxWidth.value / (clockText.length.coerceAtLeast(minimumDigits) * 0.66f * scale)
         val byHeight = (maxHeight - dotHeight).value / (1.18f * scale)
-        val size = minOf(byWidth, byHeight, if (compact) 78f else 100f).coerceAtLeast(1f)
+        val size = minOf(byWidth, byHeight, if (compact) 78f else 100f).coerceAtLeast(18f)
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = clockText,
