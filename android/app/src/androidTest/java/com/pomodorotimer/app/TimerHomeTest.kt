@@ -18,7 +18,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.TextUnit
@@ -77,13 +77,14 @@ class TimerHomeTest {
     private fun editSavedTask(from: String, to: String?) {
         val row = hasText(from) and hasClickAction()
         compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).performScrollToNode(row)
-        compose.onNode(row).performClick()
+        compose.onNode(row).assertIsDisplayed().performSemanticsAction(SemanticsActions.OnClick) { edit ->
+            check(edit())
+        }
+        compose.onNodeWithText("编辑专注事项").assertIsDisplayed()
         if (to == null) {
             compose.onNodeWithText("清空事项").performClick()
         } else {
-            val input = compose.onNode(hasSetTextAction())
-            input.performTextClearance()
-            input.performTextInput(to)
+            compose.onNode(hasSetTextAction()).performTextReplacement(to)
             compose.onNodeWithText("保存").performClick()
         }
     }
