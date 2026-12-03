@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pomodorotimer.app.domain.*
@@ -33,6 +34,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
@@ -56,6 +58,7 @@ fun StatsScreen(controller: WorkspaceController, now: Long, scrollBehavior: Scro
     var period by rememberSaveable { mutableStateOf(StatisticsPeriod.WEEK) }
     var offset by rememberSaveable { mutableIntStateOf(0) }
     var filterIndex by rememberSaveable { mutableIntStateOf(0) }
+    var editingTaskId by remember(controller.account) { mutableStateOf<String?>(null) }
     var deletingRecord by remember { mutableStateOf<FocusRecord?>(null) }
     val today = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate()
     var customStart by rememberSaveable { mutableStateOf<String?>(null) }
@@ -308,7 +311,10 @@ fun StatsScreen(controller: WorkspaceController, now: Long, scrollBehavior: Scro
             items(visibleRecords, key = { "record-${it.id}" }) { record ->
                 Card(Modifier.fillMaxWidth()) {
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 68.dp).padding(horizontal = 16.dp, vertical = 6.dp),
+                        Modifier.fillMaxWidth().heightIn(min = 68.dp)
+                            .clip(RoundedCornerShape(CardDefaults.CornerRadius))
+                            .clickable(onClickLabel = if (en) "Edit focus task" else "编辑专注事项") { editingTaskId = record.id }
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -323,7 +329,13 @@ fun StatsScreen(controller: WorkspaceController, now: Long, scrollBehavior: Scro
                                 fontSize = 15.sp, fontWeight = FontWeight.Medium)
                             Text(Instant.ofEpochMilli(record.start).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")),
                                 fontSize = 12.sp, color = colorScheme.onSurfaceVariantSummary)
-                            record.focusTag?.let { Text(it, fontSize = 12.sp, color = colorScheme.primary) }
+                            Text(
+                                record.focusTag ?: if (en) "Add task" else "添加事项",
+                                fontSize = 12.sp,
+                                color = colorScheme.primary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                         Text(duration(focusSecondsInDays(record, days)), fontSize = 14.sp, fontWeight = FontWeight.Medium)
                         IconButton(onClick = { deletingRecord = record }, modifier = Modifier.size(48.dp)) {
@@ -364,6 +376,18 @@ fun StatsScreen(controller: WorkspaceController, now: Long, scrollBehavior: Scro
             })
         }
     }
+    state.records.firstOrNull { it.id == editingTaskId && !it.deleted }?.let { record ->
+        key(record.id) {
+            FocusTaskDialog(
+                current = record.focusTag,
+                recent = remember(state.records) { recentFocusTasks(state.records) },
+                english = en,
+                editingHistory = true,
+                onSave = { if (controller.editRecordTask(record.id, it)) editingTaskId = null },
+                onDismiss = { editingTaskId = null },
+            )
+        }
+    }
     WindowDialog(
         show = deletingRecord != null,
         title = if (en) "Delete focus record?" else "删除这条专注记录？",
@@ -381,7 +405,7 @@ fun StatsScreen(controller: WorkspaceController, now: Long, scrollBehavior: Scro
 
 @Composable
 private fun FocusTagChart(totals: List<FocusTagTotal>, english: Boolean, duration: (Long) -> String) {
-    val title = if (english) "Focus by project" else "项目时长分布"
+    val title = if (english) "Focus by task" else "事项时长分布"
     val total = totals.sumOf { it.milliseconds }
     val neutral = colorScheme.onSurfaceVariantSummary
     val colors = totals.map { item ->
@@ -405,7 +429,7 @@ private fun FocusTagChart(totals: List<FocusTagTotal>, english: Boolean, duratio
             totals.forEachIndexed { index, item ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(Modifier.size(10.dp).background(colors[index], CircleShape))
-                    Text(item.tag ?: if (english) "No project" else "未归类", modifier = Modifier.weight(1f), fontSize = 14.sp)
+                    Text(item.tag ?: if (english) "No task" else "未填写事项", modifier = Modifier.weight(1f), fontSize = 14.sp)
                     Text(duration(item.milliseconds / 1_000), color = colorScheme.onSurfaceVariantSummary, fontSize = 13.sp)
                 }
             }

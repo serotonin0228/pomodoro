@@ -13,7 +13,7 @@ import com.pomodorotimer.app.domain.ThemeMode
 import com.pomodorotimer.app.domain.TimerSession
 import com.pomodorotimer.app.domain.TimerStatus
 import com.pomodorotimer.app.domain.Language
-import com.pomodorotimer.app.domain.normalizeFocusTag
+import com.pomodorotimer.app.domain.normalizeFocusTask
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -33,7 +33,8 @@ object StateCodec {
         put("segments", segmentsToJson(state.segments))
         put("round", state.round)
         put("updatedAt", state.updatedAt)
-        put("focusTags", JSONArray(state.focusTags))
+        // Compatibility marker for older clients and the legacy database trigger.
+        put("focusTags", JSONArray())
         put("modeDrafts", JSONObject().apply {
             state.modeDrafts.forEach { (mode, draft) ->
                 put(mode.name, JSONObject().apply {
@@ -54,10 +55,6 @@ object StateCodec {
             segments = root.optJSONArray("segments").toSegments(),
             round = root.optInt("round", 0),
             updatedAt = root.optLong("updatedAt", 0L),
-            focusTags = root.optJSONArray("focusTags")?.let { tags ->
-                (0 until tags.length()).mapNotNull { (tags.opt(it) as? String)?.let(::normalizeFocusTag) }
-                    .distinct().sorted()
-            }.orEmpty(),
             modeDrafts = root.optJSONObject("modeDrafts")?.let { drafts ->
                 Mode.entries.mapNotNull { mode ->
                     val item = drafts.optJSONObject(mode.name) ?: return@mapNotNull null
@@ -101,7 +98,7 @@ object StateCodec {
         startedAt = if (o.isNull("startedAt")) null else o.optLong("startedAt"),
         createdAt = o.optLong("createdAt", 0),
         device = o.optString("device"),
-        focusTag = (o.opt("focusTag") as? String)?.let(::normalizeFocusTag),
+        focusTag = (o.opt("focusTag") as? String)?.let(::normalizeFocusTask),
     )
 
     // ------------------------------------------------------------ records
@@ -115,6 +112,7 @@ object StateCodec {
         put("segments", segmentsToJson(r.segments))
         if (r.deleted) put("deleted", true)
         r.focusTag?.let { put("focusTag", it) }
+        if (r.focusTaskUpdatedAt > 0) put("focusTaskUpdatedAt", r.focusTaskUpdatedAt)
     }
 
     private fun recordFromJson(o: JSONObject) = FocusRecord(
@@ -125,7 +123,8 @@ object StateCodec {
         seconds = o.optLong("seconds"),
         segments = o.optJSONArray("segments").toSegments(),
         deleted = o.optBoolean("deleted", false),
-        focusTag = (o.opt("focusTag") as? String)?.let(::normalizeFocusTag),
+        focusTag = (o.opt("focusTag") as? String)?.let(::normalizeFocusTask),
+        focusTaskUpdatedAt = o.optLong("focusTaskUpdatedAt").coerceAtLeast(0),
     )
 
     // ------------------------------------------------------------ segments

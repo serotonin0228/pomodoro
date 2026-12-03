@@ -53,6 +53,7 @@ data class FocusRecord(
     val segments: List<Segment>,
     val deleted: Boolean = false,
     val focusTag: String? = null,
+    val focusTaskUpdatedAt: Long = 0,
 )
 
 data class Settings(
@@ -91,14 +92,19 @@ data class AppState(
     val segments: List<Segment>,
     val round: Int,
     val updatedAt: Long,
-    val focusTags: List<String> = emptyList(),
     val modeDrafts: Map<Mode, ModeDraft> = emptyMap(),
 )
 
-const val MAX_FOCUS_TAG_LENGTH = 40
+const val MAX_FOCUS_TASK_LENGTH = 120
 
-fun normalizeFocusTag(value: String): String? =
-    value.trim().takeIf { it.isNotEmpty() && it.length <= MAX_FOCUS_TAG_LENGTH && it.none(Char::isISOControl) }
+fun normalizeFocusTask(value: String): String? =
+    value.trim().takeIf {
+        it.isNotEmpty() && it.codePointCount(0, it.length) <= MAX_FOCUS_TASK_LENGTH && it.none(Char::isISOControl)
+    }
+
+fun recentFocusTasks(records: List<FocusRecord>): List<String> =
+    records.asSequence().filterNot { it.deleted }.sortedByDescending { it.end }
+        .mapNotNull { it.focusTag }.distinct().take(8).toList()
 
 // ---------------------------------------------------------------- identity
 
@@ -225,6 +231,7 @@ fun finishState(s: AppState, now: Long = Clock.now(), completed: Boolean = false
             seconds = seconds,
             segments = segments,
             focusTag = s.timer.focusTag,
+            focusTaskUpdatedAt = now.coerceAtLeast(1),
         )
     }
     val focusClosed = s.timer.phase == Phase.FOCUS && seconds >= 1
@@ -308,13 +315,21 @@ fun mergeRecords(local: List<FocusRecord>, remote: List<FocusRecord>): List<Focu
                 merged.add(x)
             }
         }
+        val task = when {
+            r.focusTaskUpdatedAt > existing.focusTaskUpdatedAt -> r.focusTag
+            r.focusTaskUpdatedAt < existing.focusTaskUpdatedAt -> existing.focusTag
+            r.focusTaskUpdatedAt == 0L -> r.focusTag ?: existing.focusTag
+            r.focusTag == null || existing.focusTag == null -> null
+            else -> maxOf(r.focusTag, existing.focusTag)
+        }
         map[r.id] = r.copy(
             start = minOf(existing.start, r.start),
             end = maxOf(existing.end, r.end),
             segments = merged,
             seconds = merged.sumOf { (it.end - it.start) / 1000L },
             deleted = existing.deleted || r.deleted,
-            focusTag = r.focusTag ?: existing.focusTag,
+            focusTag = task,
+            focusTaskUpdatedAt = maxOf(r.focusTaskUpdatedAt, existing.focusTaskUpdatedAt),
         )
     }
     return map.values.sortedBy { it.start }

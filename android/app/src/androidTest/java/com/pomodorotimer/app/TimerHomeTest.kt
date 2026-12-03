@@ -8,10 +8,17 @@ import android.os.Build
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.TextUnit
 import androidx.test.platform.app.InstrumentationRegistry
@@ -33,16 +40,29 @@ class TimerHomeTest {
                 Manifest.permission.POST_NOTIFICATIONS,
             )
         }
-        compose.onNodeWithText("选择项目").assertIsDisplayed().performClick()
-        compose.onNodeWithText("不选项目").assertIsDisplayed().performClick()
         assertModeLayoutsMatch()
+        compose.onNodeWithText("专注事项").assertIsDisplayed().performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("阅读论文")
+        compose.onNodeWithText("保存").performClick()
+        compose.onNodeWithText("阅读论文").assertIsDisplayed()
         compose.onNodeWithText("开始").performClick()
         assertNotificationAccent()
+        android.os.SystemClock.sleep(1_200)
         compose.onNodeWithText("结束").performClick()
         compose.onNodeWithText("结束本次专注？").assertIsDisplayed()
         compose.onNodeWithText("实际专注时间会保存，暂停时间不会计入。").assertDoesNotExist()
-        compose.onNodeWithText("结束并保存").assertIsDisplayed()
-        compose.onNodeWithText("丢弃本次").assertIsDisplayed().performClick()
+        compose.onNodeWithText("丢弃本次").assertIsDisplayed()
+        compose.onNodeWithText("结束并保存").assertIsDisplayed().performClick()
+        compose.onNodeWithText("专注事项").assertIsDisplayed().performClick()
+        compose.onNodeWithText("近期事项").assertIsDisplayed()
+        compose.onNodeWithText("阅读论文").performClick()
+        compose.onNodeWithText("阅读论文").assertIsDisplayed().performClick()
+        compose.onNodeWithText("清空事项").performClick()
+        compose.onNodeWithText("统计").performClick()
+        editSavedTask("阅读论文", "整理笔记")
+        editSavedTask("整理笔记", null)
+        compose.onNode(hasText("添加事项") and hasClickAction()).assertIsDisplayed()
+        compose.onNodeWithText("计时").performClick()
         compose.activityRule.scenario.onActivity {
             it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         }
@@ -51,6 +71,20 @@ class TimerHomeTest {
         }
         assertModeLayoutsMatch()
         compose.onNodeWithText("背景音乐").assertIsDisplayed()
+    }
+
+    private fun editSavedTask(from: String, to: String?) {
+        val row = hasText(from) and hasClickAction()
+        compose.onNode(hasScrollAction()).performScrollToNode(row)
+        compose.onNode(row).performClick()
+        if (to == null) {
+            compose.onNodeWithText("清空事项").performClick()
+        } else {
+            val input = compose.onNode(hasSetTextAction())
+            input.performTextClearance()
+            input.performTextInput(to)
+            compose.onNodeWithText("保存").performClick()
+        }
     }
 
     private fun assertNotificationAccent() {
@@ -89,7 +123,7 @@ class TimerHomeTest {
         return layouts.single().layoutInput.style.fontSize
     }
 
-    private fun timerBounds(clock: String) = listOf(clock, "选择项目", "开始").map { label ->
+    private fun timerBounds(clock: String) = listOf(clock, "专注事项", "开始").map { label ->
         compose.onNodeWithText(label).assertIsDisplayed().getUnclippedBoundsInRoot()
     }
 }

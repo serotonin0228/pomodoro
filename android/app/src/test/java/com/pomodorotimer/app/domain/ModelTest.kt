@@ -15,7 +15,7 @@ import org.junit.Test
 class ModelTest {
 
     @Test
-    fun `the selected tag follows a paused session into history and clears after completion`() {
+    fun `the selected task follows a paused session into history and clears after completion`() {
         val initial = initialState("device", now = 0).let {
             it.copy(timer = it.timer.copy(focusTag = "英语", status = TimerStatus.RUNNING, startedAt = 1_000))
         }
@@ -24,7 +24,24 @@ class ModelTest {
         val record = finished.records.single()
         assertEquals("英语", record.focusTag)
         assertNull(finished.timer.focusTag)
-        assertEquals("英语", mergeRecords(listOf(record), listOf(record.copy(focusTag = null))).single().focusTag)
+        assertEquals("英语", mergeRecords(listOf(record), listOf(record.copy(focusTag = null, focusTaskUpdatedAt = 0))).single().focusTag)
+    }
+
+    @Test
+    fun `recent tasks follow saved records and edits survive a stale workspace`() {
+        val task = FocusRecord("a", Mode.STOPWATCH, 1000, 3000, 2, listOf(Segment(1000, 3000)),
+            focusTag = "旧事项", focusTaskUpdatedAt = 3000)
+        val renamed = task.copy(focusTag = "新事项", focusTaskUpdatedAt = 4000)
+        val cleared = renamed.copy(focusTag = null, focusTaskUpdatedAt = 5000)
+        assertEquals(renamed, mergeRecords(listOf(renamed), listOf(task)).single())
+        assertEquals(cleared, mergeRecords(listOf(task), listOf(cleared)).single())
+        assertEquals(cleared, mergeRecords(listOf(cleared), listOf(renamed)).single())
+        assertEquals(
+            listOf("新事项", "旧事项"),
+            recentFocusTasks(listOf(task, renamed.copy(id = "b", end = 4000),
+                renamed.copy(id = "c", end = 5000), task.copy(id = "d", deleted = true, focusTag = "忽略"))),
+        )
+        assertEquals(emptyList<String>(), recentFocusTasks(listOf(cleared)))
     }
 
     @Test

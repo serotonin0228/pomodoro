@@ -23,7 +23,7 @@ From v1.4.0 onward, use **Settings → About → Check for updates** to install 
 ## Focus timer
 
 - **Countdown and stopwatch.** Set the focus duration, short and long breaks, and sessions per round. Start the next phase automatically if you prefer.
-- **Focus projects.** Create or select an optional project for your session, then see time by project in statistics.
+- **Focus tasks.** Enter an optional task before starting, reuse a recent task, or leave it empty. Edit or clear tasks on saved records and view time by task in statistics.
 - **Background timer and notifications.** Pause, resume, or end a session from the notification shade. The running notification shows the current time and requests Android Live Updates on compatible devices. Chip and Super Island presentation depends on the device.
 - **App limits.** Run an optional blocklist or allowlist during active focus sessions. Grant Android accessibility access when prompted. Opening a restricted app during focus attempts to return you to the timer.
 

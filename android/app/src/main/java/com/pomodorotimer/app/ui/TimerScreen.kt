@@ -37,14 +37,13 @@ import androidx.compose.ui.unit.sp
 import com.pomodorotimer.app.data.MusicDownloads
 import com.pomodorotimer.app.data.MusicRepository
 import com.pomodorotimer.app.domain.Language
-import com.pomodorotimer.app.domain.MAX_FOCUS_TAG_LENGTH
 import com.pomodorotimer.app.domain.Mode
 import com.pomodorotimer.app.domain.Phase
 import com.pomodorotimer.app.domain.TimerStatus
 import com.pomodorotimer.app.domain.clock
 import com.pomodorotimer.app.domain.displaySeconds
 import com.pomodorotimer.app.domain.elapsed
-import com.pomodorotimer.app.domain.normalizeFocusTag
+import com.pomodorotimer.app.domain.recentFocusTasks
 import com.pomodorotimer.app.service.MusicPlayback
 import com.pomodorotimer.app.ui.i18n.LocalUiText
 import com.pomodorotimer.app.ui.theme.Dimens
@@ -58,9 +57,6 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.preference.RadioButtonLocation
-import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.window.WindowDialog
 
@@ -78,7 +74,7 @@ fun TimerScreen(
     val track = queue?.titles?.getOrNull(MusicRepository.startIndex(queue, state.settings.musicTrackId))
     var confirmingEnd by remember { mutableStateOf(false) }
     var showingMusic by remember { mutableStateOf(false) }
-    var showingTags by remember(controller.account, timer.id) { mutableStateOf(false) }
+    var showingTask by remember(controller.account, timer.id) { mutableStateOf(false) }
     var takeoverBusy by remember { mutableStateOf(false) }
     var takeoverError by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -86,7 +82,7 @@ fun TimerScreen(
     val observed = elapsed(timer, now)
     val canDiscard = timer.phase == Phase.FOCUS && observed <= 300
     val english = state.settings.language == Language.EN
-    val canPickTag = controller.canSelectFocusTag
+    val canEditTask = controller.canSetFocusTask
 
     val primaryLabel = if (controller.isRemoteActive) {
         if (english) "Take over here" else "在此设备接管"
@@ -123,11 +119,11 @@ fun TimerScreen(
             indication = null,
         )
     }
-    val projectPicker: @Composable () -> Unit = {
-        TimerProject(
+    val taskPicker: @Composable () -> Unit = {
+        TimerTask(
             name = timer.focusTag.takeIf { timer.phase == Phase.FOCUS },
-            placeholder = if (english) "Select project" else "选择项目",
-            onClick = if (canPickTag) ({ showingTags = true }) else null,
+            placeholder = if (english) "Focus task" else "专注事项",
+            onClick = if (canEditTask) ({ showingTask = true }) else null,
         )
     }
     val timerActions: @Composable (Boolean) -> Unit = { compact ->
@@ -171,7 +167,7 @@ fun TimerScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(gap),
                 ) {
-                    projectPicker()
+                    taskPicker()
                     timerActions(true)
                     musicPicker()
                 }
@@ -186,7 +182,7 @@ fun TimerScreen(
                 ) {
                     modePicker()
                     TimerClock(clockText, totalDots, state.round % rounds, Modifier.height(104.dp), compact = true)
-                    projectPicker()
+                    taskPicker()
                     timerActions(true)
                     musicPicker()
                 }
@@ -202,7 +198,7 @@ fun TimerScreen(
                     verticalArrangement = Arrangement.spacedBy(gap, Alignment.CenterVertically),
                 ) {
                     TimerClock(clockText, totalDots, state.round % rounds, Modifier.weight(1f, fill = false), compact)
-                    projectPicker()
+                    taskPicker()
                     timerActions(compact)
                 }
                 musicPicker()
@@ -210,13 +206,13 @@ fun TimerScreen(
         }
     }
 
-    if (showingTags && canPickTag) {
-        FocusProjectDialog(
-            tags = state.focusTags,
-            selected = timer.focusTag,
+    if (showingTask && canEditTask) {
+        FocusTaskDialog(
+            current = timer.focusTag,
+            recent = remember(state.records) { recentFocusTasks(state.records) },
             english = english,
-            onSelect = { if (controller.selectFocusTag(it)) showingTags = false },
-            onDismiss = { showingTags = false },
+            onSave = { if (controller.setFocusTask(it)) showingTask = false },
+            onDismiss = { showingTask = false },
         )
     }
 
@@ -303,7 +299,7 @@ private fun TimerClock(
 }
 
 @Composable
-private fun TimerProject(name: String?, placeholder: String, onClick: (() -> Unit)?) {
+private fun TimerTask(name: String?, placeholder: String, onClick: (() -> Unit)?) {
     Box(Modifier.height(44.dp).widthIn(max = 240.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
         if (onClick != null) {
             Button(
@@ -361,51 +357,6 @@ private fun TimerActions(
         ) {
             primary(Modifier.fillMaxWidth())
             end(Modifier.fillMaxWidth())
-        }
-    }
-}
-
-@Composable
-private fun FocusProjectDialog(
-    tags: List<String>,
-    selected: String?,
-    english: Boolean,
-    onSelect: (String?) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var input by remember { mutableStateOf("") }
-    val newTag = normalizeFocusTag(input)
-    WindowDialog(show = true, title = if (english) "Focus project" else "选择项目", onDismissRequest = onDismiss) {
-        Column(
-            Modifier.fillMaxWidth().heightIn(max = 380.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Column(Modifier.fillMaxWidth().heightIn(max = 200.dp).verticalScroll(rememberScrollState())) {
-                (listOf(null) + tags).forEach { tag ->
-                    RadioButtonPreference(
-                        title = tag ?: if (english) "No project" else "不选项目",
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)),
-                        selected = tag == selected,
-                        radioButtonLocation = RadioButtonLocation.End,
-                        onClick = { onSelect(tag) },
-                    )
-                }
-            }
-            TextField(
-                value = input,
-                onValueChange = { if (it.length <= MAX_FOCUS_TAG_LENGTH) input = it },
-                label = if (english) "New project" else "新建项目",
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Button(
-                onClick = { newTag?.let(onSelect) },
-                enabled = newTag != null,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColorsPrimary(),
-            ) {
-                Text(if (english) "Add and select" else "添加并选择")
-            }
         }
     }
 }

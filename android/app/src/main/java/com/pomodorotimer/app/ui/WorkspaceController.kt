@@ -39,7 +39,7 @@ import com.pomodorotimer.app.domain.finishState
 import com.pomodorotimer.app.domain.initialState
 import com.pomodorotimer.app.domain.mergeRecords
 import com.pomodorotimer.app.domain.newTimer
-import com.pomodorotimer.app.domain.normalizeFocusTag
+import com.pomodorotimer.app.domain.normalizeFocusTask
 import com.pomodorotimer.app.domain.pauseState
 import com.pomodorotimer.app.domain.remaining
 import com.pomodorotimer.app.data.MusicCoordinator
@@ -236,17 +236,26 @@ class WorkspaceController(context: Context) {
         commit(state.copy(settings = next, timer = timer, updatedAt = now))
     }
 
-    val canSelectFocusTag: Boolean
+    val canSetFocusTask: Boolean
         get() = state.timer.phase == Phase.FOCUS && state.timer.status != TimerStatus.COMPLETED && !isRemoteActive
 
-    fun selectFocusTag(value: String?): Boolean {
-        if (!canSelectFocusTag) return false
+    fun setFocusTask(value: String?): Boolean {
+        if (!canSetFocusTask) return false
         val timer = state.timer
-        val tag = if (value == null) null else normalizeFocusTag(value) ?: return false
-        val tags = if (tag == null || tag in state.focusTags) state.focusTags else (state.focusTags + tag).sorted()
-        if (tag != timer.focusTag || tags != state.focusTags) {
-            commit(state.copy(timer = timer.copy(focusTag = tag), focusTags = tags, updatedAt = Clock.now()))
+        val tag = if (value == null) null else normalizeFocusTask(value) ?: return false
+        if (tag != timer.focusTag) {
+            commit(state.copy(timer = timer.copy(focusTag = tag), updatedAt = Clock.now()))
         }
+        return true
+    }
+
+    fun editRecordTask(id: String, value: String?): Boolean {
+        val task = if (value == null) null else normalizeFocusTask(value) ?: return false
+        val record = state.records.firstOrNull { it.id == id && !it.deleted } ?: return false
+        if (task == record.focusTag) return true
+        val now = Clock.now()
+        val edited = record.copy(focusTag = task, focusTaskUpdatedAt = maxOf(now, record.focusTaskUpdatedAt + 1))
+        commit(state.copy(records = state.records.map { if (it.id == id) edited else it }, updatedAt = now))
         return true
     }
 
