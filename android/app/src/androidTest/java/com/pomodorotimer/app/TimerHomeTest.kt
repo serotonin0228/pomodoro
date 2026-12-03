@@ -9,7 +9,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -75,7 +75,7 @@ class TimerHomeTest {
 
     private fun editSavedTask(from: String, to: String?) {
         val row = hasText(from) and hasClickAction()
-        compose.onNode(hasScrollAction()).performScrollToNode(row)
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex)).performScrollToNode(row)
         compose.onNode(row).performClick()
         if (to == null) {
             compose.onNodeWithText("清空事项").performClick()
