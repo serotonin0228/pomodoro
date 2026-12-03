@@ -3,18 +3,13 @@ import { pipeline } from 'npm:@supabase/middleware@1.0.0'
 import { withOAuthProtectedResource, withSupabase } from 'npm:@supabase/server@1.9.2'
 import { z } from 'npm:zod@4.6.7'
 
-import { sessionsInRange, summarize, validateRange } from './history.ts'
+import { decodeSessions, sessionsInRange, summarize, validateRange } from './history.ts'
 
-const interval = z.object({ start: z.int(), end: z.int() })
-const sessionsSchema = z.array(interval.extend({
-  seconds: z.int().nonnegative(),
-  mode: z.enum(['countdown', 'stopwatch']),
-  segments: z.array(interval),
-  focusTag: z.string().nullish(),
-}))
 const timeInput = {
   start: z.iso.datetime({ offset: true }).describe('Inclusive start as ISO 8601 with a timezone offset.'),
-  end: z.iso.datetime({ offset: true }).describe('Exclusive end as ISO 8601 with a timezone offset.'),
+  end: z.iso.datetime({ offset: true }).describe('Exclusive end as ISO 8601 with a timezone offset. Maximum range: 366 days.'),
+  focusTag: z.string().trim().min(1).max(80).nullable().optional()
+    .describe('Optional exact project name, case-sensitive. Pass null for untagged sessions or omit for all projects.'),
 }
 const readOnly = {
   annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -38,49 +33,56 @@ const handler = pipeline([
   withSupabase({ auth: 'user', issuer: `${projectUrl}/auth/v1`, audience: resource }),
 ], async (request, { supabase }) => {
   const serverHandler = createMcpHandler(() => {
-    const server = new McpServer({ name: 'pomodoro-focus', version: '1.0.0' }, {
-      instructions: 'Read saved focus sessions only. Ask the user for their time zone if needed before choosing date boundaries.',
+    const server = new McpServer({ name: 'pomodoro-focus', version: '1.0.1' }, {
+      instructions: 'Read saved, cloud-synced focus sessions only. Use the user’s known time zone for local dates; ask if it is unknown. Use the summary for totals and the session list for details. Result timestamps are UTC.',
     })
 
-    async function load(start: string, end: string) {
+    async function load(start: string, end: string, focusTag: string | null | undefined) {
       const range = validateRange(start, end)
       if (!range) throw new Error('Choose an increasing date range of at most 366 days.')
       const { data, error } = await supabase.rpc('pomodoro_mcp_history', {
         from_ms: range.start,
         to_ms: range.end,
       })
-      if (error) throw new Error('Focus history is unavailable. Reconnect Pomodoro with your authorized account.')
-      return { range, sessions: sessionsSchema.parse(data) }
+      if (error?.code === '42501' || error?.code === 'PGRST301' || error?.code === 'PGRST303') {
+        throw new Error('Pomodoro access expired or was revoked. Reconnect the authorized account in ChatGPT settings.')
+      }
+      if (error) throw new Error('Pomodoro could not load focus history. Try again later.')
+      const sessions = decodeSessions(data)
+      return { range, sessions: focusTag === undefined ? sessions : sessions.filter((session) => (session.focusTag ?? null) === focusTag) }
     }
 
     server.registerTool('summarize_focus', {
       ...readOnly,
       title: 'Focus summary',
-      description: 'Summarize saved focus time, completed session counts, and time grouped by user-defined focus tag in a date range. A null tag means untagged focus. Overlapping time is counted once. Sessions still in progress are excluded.',
+      description: 'Summarize saved focus time, saved session counts, and time grouped by project within a date range. A session ended early counts if saved. Overlapping time is counted once among matching sessions. A null tag means untagged focus.',
       inputSchema: z.object(timeInput),
-    }, async ({ start, end }) => {
-      const { range, sessions } = await load(start, end)
+    }, async ({ start, end, focusTag }) => {
+      const { range, sessions } = await load(start, end, focusTag)
       return result({ start, end, ...summarize(sessions, range) })
     })
 
     server.registerTool('list_focus_sessions', {
       ...readOnly,
       title: 'Saved focus sessions',
-      description: 'List the signed-in Pomodoro account’s saved focus sessions, newest first, including their optional focus tags.',
+      description: 'List the signed-in Pomodoro account’s saved focus sessions, newest first, with project names, UTC timestamps, and time inside the date range. Pass the returned nextOffset as offset to continue with the same range and project filter.',
       inputSchema: z.object({
         ...timeInput,
         limit: z.int().min(1).max(100).default(25),
-        offset: z.int().nonnegative().max(20_000).default(0),
+        offset: z.int().nonnegative().default(0),
       }),
-    }, async ({ start, end, limit, offset }) => {
-      const { range, sessions: allSessions } = await load(start, end)
-      const sessions = sessionsInRange(allSessions, range).sort((a, b) => b.start - a.start)
+    }, async ({ start, end, focusTag, limit, offset }) => {
+      const { range, sessions: allSessions } = await load(start, end, focusTag)
+      const sessions = sessionsInRange(allSessions, range).sort((a, b) => b.sessionStart - a.sessionStart)
       const page = sessions.slice(offset, offset + limit)
       return result({
         start, end,
+        totalSessions: sessions.length,
         sessions: page.map((session) => ({
           startedAt: new Date(session.start).toISOString(),
           endedAt: new Date(session.end).toISOString(),
+          sessionStartedAt: new Date(session.sessionStart).toISOString(),
+          sessionEndedAt: new Date(session.sessionEnd).toISOString(),
           focusSeconds: session.seconds,
           mode: session.mode,
           focusTag: session.focusTag ?? null,

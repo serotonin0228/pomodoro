@@ -4,14 +4,14 @@
 
 MCP 读取已通过番茄钟云同步保存的专注历史。它提供两项工具：
 
-- `summarize_focus` 汇总指定时间范围的专注时长、完成次数和按标签分组的时长。重叠的专注时段只计一次，未标注的时长归入无标签分组。
-- `list_focus_sessions` 分页查看已保存的开始时间、结束时间、时长、计时方式和可选标签。
+- `summarize_focus` 汇总指定时间范围的专注时长、已保存的专注次数和按项目分组的时长。重叠的专注时段只计一次，提前结束后保存的专注也计为一次。
+- `list_focus_sessions` 分页查看专注记录，包含查询范围内的实际时长、原始起止时间、计时方式和项目。分页时用返回的 `nextOffset` 继续查询。
 
-工具使用带时区偏移的 ISO 8601 时间，单次查询最多覆盖 366 天。开始、暂停、继续和结束均在番茄钟内操作。OAuth 访问令牌也只能通过受限接口读到当前授权账号的历史。原始工作区、曲库、音频以及工作区写入受独立的数据库策略保护。断网时还未同步的记录，要等 App 恢复同步后才能查到。
+两个工具都可用 `focusTag` 按项目名称筛选。省略表示所有项目，传 `null` 表示未选项目。输入使用带时区偏移的 ISO 8601 时间，起点包含、终点排除，回复的时间戳使用 UTC。单次查询最多覆盖 366 天。开始、暂停、继续和结束均在番茄钟内操作。OAuth 访问令牌也只能通过受限接口读到当前授权账号的历史。原始工作区、曲库、音频以及工作区写入受独立的数据库策略保护。断网时还未同步的记录，要等 App 恢复同步后才能查到。
 
 ## 维护者准备
 
-1. 先配置 [番茄钟的 Supabase 同步](README.zh-CN.md)。在项目上应用 [只读 MCP 数据库迁移](migrations/20261130011801_pomodoro_mcp_read_only.sql)，并部署 `supabase/functions/pomodoro-mcp`。函数 URL 为 `https://YOUR_PROJECT_REF.supabase.co/functions/v1/pomodoro-mcp`。网关的 `verify_jwt` 关闭是为了允许 OAuth 发现请求，函数自身验证 JWT 签名、发行者和资源 audience，数据库还会核对活跃会话及未撤销的授权。
+1. 先配置 [番茄钟的 Supabase 同步](README.zh-CN.md)。在项目上应用 [只读 MCP 数据库迁移](migrations/20261130011801_pomodoro_mcp_read_only.sql)，和[项目标签迁移](migrations/20261130030606_pomodoro_focus_tags.sql)，再部署 `supabase/functions/pomodoro-mcp`。函数 URL 为 `https://YOUR_PROJECT_REF.supabase.co/functions/v1/pomodoro-mcp`。网关的 `verify_jwt` 关闭是为了允许 OAuth 发现请求，函数自身验证 JWT 签名、发行者和资源 audience，数据库还会核对活跃会话及未撤销的授权。
 2. 在 Supabase Dashboard 的 **Authentication → OAuth Server** 启用 OAuth 2.1，并确认项目有活跃的非对称 JWT 签名密钥。保留现有邮箱验证所需的站点配置。部署 [授权页](../docs/mcp-consent/) 到自己的 HTTPS 网站，在同目录把 `config.example.js` 复制为 `config.js`，填入项目 URL、公开 publishable key 和 ChatGPT 提供的准确回调。授权页登录时直接请求该 Supabase 项目，并在用户确认后继续 OAuth 流程。
 3. 把 OAuth Server 的 **Authorization Path** 配置为该授权页的路径。Supabase 会把它拼接在 **Authentication → URL Configuration → Site URL** 后。若使用独立授权站点，先确认现有注册邮件跳转仍能正常使用。
 4. 在 ChatGPT 的 **Plugins → 添加自定义 MCP 服务器** 中填入函数 URL，使用 **OAuth**。从界面复制准确的回调 URI。在 Supabase OAuth Server 注册一个专用于此 MCP 的 OAuth 客户端，填入该回调，并按 ChatGPT 的连接设置填入 Client ID 和 Client Secret。回调可能是 `https://chatgpt.com/connector/oauth/<callback_id>` 或旧版稳定回调。将该客户的 UUID 与资源绑定，示例中的 UUID 和 URL 都要替换为自己的值：

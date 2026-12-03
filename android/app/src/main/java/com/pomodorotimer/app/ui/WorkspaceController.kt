@@ -411,8 +411,8 @@ class WorkspaceController(context: Context) {
     suspend fun takeover(): Boolean = syncMutex.withLock {
         val targetId = state.timer.id
         val prefs = appContext.getSharedPreferences("cloud", Context.MODE_PRIVATE)
-        val raw = prefs.getString("session", null) ?: return@withLock false
-        val session = parseSession(raw) ?: return@withLock false
+        var raw = prefs.getString("session", null) ?: return@withLock false
+        var session = parseSession(raw) ?: return@withLock false
         if (session.userId != account) return@withLock false
         val client = CloudClient(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_ANON_KEY)
         try {
@@ -438,7 +438,14 @@ class WorkspaceController(context: Context) {
                     }
                     acceptSynced(result, saved.state, saved.revision)
                     return@withLock true
-                } catch (_: CloudClient.ConflictException) { }
+                } catch (_: CloudClient.ConflictException) {
+                    // Recheck ownership against the new revision.
+                } catch (expired: CloudClient.AuthExpiredException) {
+                    if (session.refreshToken.isEmpty()) throw expired
+                    val refreshed = refreshSession(prefs, raw, client, session) ?: return@withLock false
+                    raw = refreshed.first
+                    session = refreshed.second
+                }
             }
             false
         } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel
