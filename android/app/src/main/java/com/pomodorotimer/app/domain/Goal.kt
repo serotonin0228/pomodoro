@@ -9,23 +9,22 @@ import kotlin.math.roundToInt
  * Days after today never count toward the target, so looking at a whole month does not make today
  * look like a failure. Returns null when goals are disabled.
  */
-fun rangeGoal(
+internal fun goalRatio(
     settings: Settings,
     days: List<LocalDate>,
     totals: Map<String, Long>,
     records: List<FocusRecord>,
-    now: Long,
-): Int? {
+    today: String,
+): Double? {
     if (settings.goalType == GoalType.NONE) return null
-    val today = dayKey(now)
     val eligible = days.filter { it.toString() <= today }
-    if (eligible.isEmpty()) return 0
+    if (eligible.isEmpty()) return 0.0
     val keys = eligible.map { it.toString() }.toSet()
 
     if (settings.goalType == GoalType.DAILY_SESSIONS) {
         val count = records.count { !it.deleted && dayKey(it.start) in keys }
         val target = maxOf(1, settings.dailySessions) * eligible.size
-        return (count.toDouble() / target * 100).roundToInt()
+        return count.toDouble() / target
     }
 
     val seconds = eligible.sumOf { totals[it.toString()] ?: 0L }
@@ -36,9 +35,21 @@ fun rangeGoal(
             day.minusDays(((dayOfWeek + 6) % 7).toLong()).toString()
         }.toSet()
         val target = maxOf(1, settings.weeklyMinutes) * 60.0 * weeks.size
-        return (seconds / target * 100).roundToInt()
+        return seconds / target
     }
 
     val target = maxOf(1, settings.dailyGoal) * 60.0 * eligible.size
-    return (seconds / target * 100).roundToInt()
+    return seconds / target
 }
+
+/** Avoid claiming a goal was reached just before its actual deadline. */
+internal fun goalPercent(ratio: Double): Int =
+    (ratio * 100).roundToInt().let { if (ratio < 1) minOf(it, 99) else it }
+
+fun rangeGoal(
+    settings: Settings,
+    days: List<LocalDate>,
+    totals: Map<String, Long>,
+    records: List<FocusRecord>,
+    now: Long,
+): Int? = goalRatio(settings, days, totals, records, dayKey(now))?.let(::goalPercent)

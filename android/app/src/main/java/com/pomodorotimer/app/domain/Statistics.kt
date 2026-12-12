@@ -91,11 +91,11 @@ fun hourlyTotals(records: List<FocusRecord>, days: List<LocalDate>, zone: ZoneId
             val next = zoned.truncatedTo(java.time.temporal.ChronoUnit.HOURS).plusHours(1).toInstant().toEpochMilli()
             val until = minOf(segment.end, next)
             if (until <= cursor) break
-            totals[zoned.hour] += (until - cursor) / 1000
+            totals[zoned.hour] += until - cursor
             cursor = until
         }
     }
-    return totals
+    return totals.map { it / 1000L }
 }
 
 /** Accent blend for a focus calendar cell, capped at twelve hours. */

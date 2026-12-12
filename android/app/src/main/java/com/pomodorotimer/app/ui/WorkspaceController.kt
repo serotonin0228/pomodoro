@@ -37,7 +37,10 @@ import com.pomodorotimer.app.domain.TimerStatus
 import com.pomodorotimer.app.domain.elapsed
 import com.pomodorotimer.app.domain.finishState
 import com.pomodorotimer.app.domain.initialState
-import com.pomodorotimer.app.domain.mergeRecords
+import com.pomodorotimer.app.domain.Segment
+import com.pomodorotimer.app.domain.logFocus
+import com.pomodorotimer.app.domain.validateInterval
+import com.pomodorotimer.app.domain.LogError
 import com.pomodorotimer.app.domain.newTimer
 import com.pomodorotimer.app.domain.normalizeFocusTask
 import com.pomodorotimer.app.domain.pauseState
@@ -154,8 +157,8 @@ class WorkspaceController(context: Context) {
     }
 
     /** Ends the session and keeps the focus time that was actually observed. */
-    fun endAndSave() {
-        if (isRemoteActive) return
+    fun endAndSave(timerId: String) {
+        if (state.timer.id != timerId || isRemoteActive || (!isActive && !isCompleted)) return
         val now = Clock.now()
         val finished = finishState(state, now, completed = false)
         commit(
@@ -167,8 +170,8 @@ class WorkspaceController(context: Context) {
     }
 
     /** Discards a session that just started, leaving no record behind. */
-    fun endAndDiscard() {
-        if (isRemoteActive) return
+    fun endAndDiscard(timerId: String) {
+        if (state.timer.id != timerId || isRemoteActive || !isActive || state.timer.phase != Phase.FOCUS) return
         val now = Clock.now()
         commit(
             state.copy(
@@ -247,6 +250,13 @@ class WorkspaceController(context: Context) {
             commit(state.copy(timer = timer.copy(focusTag = tag), updatedAt = Clock.now()))
         }
         return true
+    }
+
+    fun addFocus(span: Segment, task: String?): LogError? {
+        val now = Clock.now()
+        state.validateInterval(span, now)?.let { return it }
+        commit(state.logFocus(span, task, now))
+        return null
     }
 
     fun editRecordTask(id: String, value: String?): Boolean {

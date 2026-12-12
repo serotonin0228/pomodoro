@@ -41,6 +41,8 @@ data class TimerSession(
     val createdAt: Long,
     val device: String,
     val focusTag: String? = null,
+    /** Fraction of the accumulated second, preserved across pauses and device handoffs. */
+    val elapsedRemainderMs: Long = 0L,
 )
 
 data class FocusRecord(
@@ -157,12 +159,14 @@ fun initialState(device: String, now: Long = Clock.now()): AppState = AppState(
 
 /** Seconds observed so far, including the live segment. */
 fun elapsed(t: TimerSession, now: Long = Clock.now()): Long {
+    return elapsedMillis(t, now) / 1000L
+}
+
+private fun elapsedMillis(t: TimerSession, now: Long): Long {
     val live = if (t.status == TimerStatus.RUNNING && t.startedAt != null) {
-        (now - t.startedAt) / 1000
-    } else {
-        0L
-    }
-    return maxOf(0L, t.elapsed + live)
+        (now - t.startedAt).coerceAtLeast(0L)
+    } else 0L
+    return t.elapsed * 1000L + t.elapsedRemainderMs + live
 }
 
 fun remaining(t: TimerSession, now: Long = Clock.now()): Long = maxOf(0L, t.duration - elapsed(t, now))
@@ -196,7 +200,7 @@ fun closeSegments(s: AppState, now: Long): List<Segment> {
     if (timer.status != TimerStatus.RUNNING || timer.startedAt == null) return s.segments
     val startedAt = timer.startedAt
     val end = if (timer.mode == Mode.COUNTDOWN) {
-        minOf(now, startedAt + maxOf(0L, timer.duration - timer.elapsed) * 1000)
+        minOf(now, requireNotNull(countdownDeadline(timer, 0L)))
     } else {
         now
     }
@@ -204,11 +208,11 @@ fun closeSegments(s: AppState, now: Long): List<Segment> {
 }
 
 fun pauseState(s: AppState, now: Long = Clock.now()): AppState {
-    val observed = elapsed(s.timer, now)
-    val capped = if (s.timer.mode == Mode.COUNTDOWN) minOf(observed, s.timer.duration) else observed
+    val observed = elapsedMillis(s.timer, now)
+    val capped = if (s.timer.mode == Mode.COUNTDOWN) minOf(observed, s.timer.duration * 1000L) else observed
     return s.copy(
         segments = closeSegments(s, now),
-        timer = s.timer.copy(status = TimerStatus.PAUSED, elapsed = capped, startedAt = null),
+        timer = s.timer.copy(status = TimerStatus.PAUSED, elapsed = capped / 1000L, elapsedRemainderMs = capped % 1000L, startedAt = null),
         updatedAt = now,
     )
 }
@@ -219,7 +223,7 @@ fun pauseState(s: AppState, now: Long = Clock.now()): AppState {
  */
 fun finishState(s: AppState, now: Long = Clock.now(), completed: Boolean = false): AppState {
     val segments = closeSegments(s, now)
-    val seconds = segments.sumOf { (it.end - it.start) / 1000L }
+    val seconds = segments.sumOf { it.end - it.start } / 1000L
     var records = s.records
     val alreadyRecorded = records.any { it.id == s.timer.id }
     if (s.timer.phase == Phase.FOCUS && seconds >= 1 && !alreadyRecorded && segments.isNotEmpty()) {
@@ -242,6 +246,7 @@ fun finishState(s: AppState, now: Long = Clock.now(), completed: Boolean = false
         timer = s.timer.copy(
             status = if (completed) TimerStatus.COMPLETED else TimerStatus.IDLE,
             elapsed = if (completed) s.timer.duration else 0L,
+            elapsedRemainderMs = 0L,
             startedAt = null,
             id = if (completed) s.timer.id else uid(now),
             focusTag = null,
@@ -286,11 +291,11 @@ fun dailyTotals(records: List<FocusRecord>): Map<String, Long> {
             val nextMidnight = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
             val end = minOf(nextMidnight, x.end)
             val key = date.toString()
-            totals[key] = (totals[key] ?: 0L) + (end - cursor) / 1000L
+            totals[key] = (totals[key] ?: 0L) + (end - cursor)
             cursor = end
         }
     }
-    return totals
+    return totals.mapValues { it.value / 1000L }
 }
 
 /**
@@ -326,7 +331,7 @@ fun mergeRecords(local: List<FocusRecord>, remote: List<FocusRecord>): List<Focu
             start = minOf(existing.start, r.start),
             end = maxOf(existing.end, r.end),
             segments = merged,
-            seconds = merged.sumOf { (it.end - it.start) / 1000L },
+            seconds = merged.sumOf { it.end - it.start } / 1000L,
             deleted = existing.deleted || r.deleted,
             focusTag = task,
             focusTaskUpdatedAt = maxOf(r.focusTaskUpdatedAt, existing.focusTaskUpdatedAt),
@@ -364,5 +369,5 @@ fun completeCountdown(s: AppState, device: String, now: Long): AppState {
 fun countdownDeadline(timer: TimerSession, correction: Long): Long? {
     if (timer.mode != Mode.COUNTDOWN || timer.status != TimerStatus.RUNNING) return null
     val start = timer.startedAt ?: return null
-    return start + (timer.duration - timer.elapsed).coerceAtLeast(0L) * 1000L - correction
+    return start + ((timer.duration - timer.elapsed) * 1000L - timer.elapsedRemainderMs).coerceAtLeast(0L) - correction
 }

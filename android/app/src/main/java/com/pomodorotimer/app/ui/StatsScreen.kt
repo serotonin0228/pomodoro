@@ -60,9 +60,11 @@ fun StatsScreen(controller: WorkspaceController, now: Long, scrollBehavior: Scro
     var filterIndex by rememberSaveable { mutableIntStateOf(0) }
     var editingTaskId by remember(controller.account) { mutableStateOf<String?>(null) }
     var deletingRecord by remember { mutableStateOf<FocusRecord?>(null) }
-    val today = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate()
+    val zone = ZoneId.systemDefault()
+    val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
     var customStart by rememberSaveable { mutableStateOf<String?>(null) }
     var customEnd by rememberSaveable { mutableStateOf<String?>(null) }
+    var logging by remember(controller.account) { mutableStateOf(false) }
     var editRange by remember { mutableStateOf(false) }
     var startInput by remember { mutableStateOf("") }
     var endInput by remember { mutableStateOf("") }
@@ -74,10 +76,10 @@ fun StatsScreen(controller: WorkspaceController, now: Long, scrollBehavior: Scro
     }
     val days = custom ?: remember(today, period, offset) { statisticsDays(today, period, offset) }
     val byHour = custom == null && period == StatisticsPeriod.DAY
-    val totals = remember(state.records) { dailyTotals(state.records) }
-    val records = remember(state.records, days) { recordsInDays(state.records, days).sortedByDescending { it.start } }
-    val tagTotals = remember(records, days) { focusTagTotals(records, days) }
-    val hours = remember(state.records, days) { hourlyTotals(state.records, days) }
+    val totals = remember(state.records, zone) { dailyTotals(state.records) }
+    val records = remember(state.records, days, zone) { recordsInDays(state.records, days).sortedByDescending { it.start } }
+    val tagTotals = remember(records, days, zone) { focusTagTotals(records, days) }
+    val hours = remember(state.records, days, zone) { hourlyTotals(state.records, days) }
     val seconds = days.sumOf { totals[it.toString()] ?: 0L }
     val previous = remember(today, period, offset, custom) {
         if (custom == null) statisticsDays(today, period, offset - 1)
@@ -92,7 +94,11 @@ fun StatsScreen(controller: WorkspaceController, now: Long, scrollBehavior: Scro
         streakDay = streakDay.minusDays(1)
     }
     val visibleRecords = remember(records, filterIndex) {
-        if (filterIndex == 0) records else records.filter { it.mode == Mode.entries[filterIndex - 1] }
+        when (filterIndex) {
+            0 -> records
+            3 -> records.filter { it.isManual }
+            else -> records.filter { !it.isManual && it.mode == Mode.entries[filterIndex - 1] }
+        }
     }
     fun showDay(date: LocalDate) {
         customStart = null
@@ -238,7 +244,7 @@ fun StatsScreen(controller: WorkspaceController, now: Long, scrollBehavior: Scro
                     Column(Modifier.padding(20.dp)) {
                         Text(if (en) "Focus calendar" else "专注日历", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(5.dp))
-                        val month = days.first().withDayOfMonth(1)
+                        val month = (if (today in days) today else start).withDayOfMonth(1)
                         Text(if (en) month.format(DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale.ENGLISH)) else "${month.year}年${month.monthValue}月", fontSize = 13.sp, color = colorScheme.onSurfaceVariantSummary)
                         Spacer(Modifier.height(14.dp))
                         val weekdays = if (en) listOf("M", "T", "W", "T", "F", "S", "S") else listOf("一", "二", "三", "四", "五", "六", "日")
@@ -290,11 +296,17 @@ fun StatsScreen(controller: WorkspaceController, now: Long, scrollBehavior: Scro
             item {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.fillMaxWidth().padding(20.dp)) {
-                        Text(if (en) "Focus history" else "专注记录", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (en) "Focus history" else "专注记录", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            TextButton(if (en) "Log time" else "补录专注", onClick = { logging = true },
+                                insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp))
+                        }
                         if (records.isNotEmpty() || filterIndex != 0) {
                             Spacer(Modifier.height(12.dp))
                             TabRowWithContour(
-                                listOf(if (en) "All" else "全部", text.filterCountdown, text.filterStopwatch),
+                                listOf(if (en) "All" else "全部", text.filterCountdown, text.filterStopwatch) +
+                                    if (filterIndex == 3 || records.any { it.isManual }) listOf(if (en) "Manual" else "补录")
+                                    else emptyList(),
                                 filterIndex,
                                 { filterIndex = it },
                                 modifier = Modifier.fillMaxWidth(),
@@ -325,7 +337,9 @@ fun StatsScreen(controller: WorkspaceController, now: Long, scrollBehavior: Scro
                             modifier = Modifier.size(24.dp),
                         )
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(if (record.mode == Mode.COUNTDOWN) text.filterCountdown else text.filterStopwatch,
+                            Text(if (record.isManual) {
+                                if (en) "Manual entry" else "手动补录"
+                            } else if (record.mode == Mode.COUNTDOWN) text.filterCountdown else text.filterStopwatch,
                                 fontSize = 15.sp, fontWeight = FontWeight.Medium)
                             Text(Instant.ofEpochMilli(record.start).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")),
                                 fontSize = 12.sp, color = colorScheme.onSurfaceVariantSummary)
@@ -345,6 +359,15 @@ fun StatsScreen(controller: WorkspaceController, now: Long, scrollBehavior: Scro
                 }
             }
         }
+    }
+    if (logging) {
+        ManualFocusDialog(controller, if (today in days) today else minOf(end, today), en, now,
+            onSaved = { date ->
+                logging = false
+                filterIndex = 0
+                if (date !in days) showDay(date)
+            },
+            onDismiss = { logging = false })
     }
     WindowDialog(
         show = editRange,

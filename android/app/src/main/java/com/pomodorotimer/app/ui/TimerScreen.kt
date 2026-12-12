@@ -43,6 +43,13 @@ import com.pomodorotimer.app.domain.TimerStatus
 import com.pomodorotimer.app.domain.clock
 import com.pomodorotimer.app.domain.displaySeconds
 import com.pomodorotimer.app.domain.elapsed
+import com.pomodorotimer.app.domain.AppState
+import com.pomodorotimer.app.domain.focusProgress
+import com.pomodorotimer.app.domain.formatDuration
+import com.pomodorotimer.app.domain.isManual
+import java.time.Instant
+import java.time.ZoneId
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import com.pomodorotimer.app.domain.recentFocusTasks
 import com.pomodorotimer.app.service.MusicPlayback
 import com.pomodorotimer.app.ui.i18n.LocalUiText
@@ -72,7 +79,7 @@ fun TimerScreen(
     val context = LocalContext.current
     val queue = remember(controller.account, MusicDownloads.queueRevision, state.settings.musicTrackId, state.settings.musicEnabled) { MusicRepository.loadQueue(context) }
     val track = queue?.titles?.getOrNull(MusicRepository.startIndex(queue, state.settings.musicTrackId))
-    var confirmingEnd by remember { mutableStateOf(false) }
+    var confirmingEnd by remember(controller.account, timer.id, controller.isRemoteActive, controller.isCompleted) { mutableStateOf(false) }
     var showingMusic by remember { mutableStateOf(false) }
     var showingTask by remember(controller.account, timer.id) { mutableStateOf(false) }
     var takeoverBusy by remember { mutableStateOf(false) }
@@ -80,7 +87,7 @@ fun TimerScreen(
     val scope = rememberCoroutineScope()
 
     val observed = elapsed(timer, now)
-    val canDiscard = timer.phase == Phase.FOCUS && observed <= 300
+    val canDiscard = controller.isActive && timer.phase == Phase.FOCUS && observed <= 300
     val english = state.settings.language == Language.EN
     val canEditTask = controller.canSetFocusTask
 
@@ -201,6 +208,9 @@ fun TimerScreen(
                     taskPicker()
                     timerActions(compact)
                 }
+                if (this@BoxWithConstraints.maxHeight >= 460.dp && LocalDensity.current.fontScale <= 1.5f) {
+                    FocusSummary(state, now, english)
+                }
                 musicPicker()
             }
         }
@@ -240,7 +250,7 @@ fun TimerScreen(
             Button(
                 onClick = {
                     confirmingEnd = false
-                    controller.endAndSave()
+                    controller.endAndSave(timer.id)
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -252,7 +262,7 @@ fun TimerScreen(
                     text = text.discard,
                     onClick = {
                         confirmingEnd = false
-                        controller.endAndDiscard()
+                        controller.endAndDiscard(timer.id)
                     },
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -358,5 +368,46 @@ private fun TimerActions(
             primary(Modifier.fillMaxWidth())
             end(Modifier.fillMaxWidth())
         }
+    }
+}
+
+@Composable
+private fun FocusSummary(state: AppState, now: Long, english: Boolean) {
+    val zone = ZoneId.systemDefault()
+    val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+    val progress = remember(state.records, state.settings, today, zone) {
+        focusProgress(state.records, state.settings, today)
+    }
+    val last = remember(state.records) { state.records.filterNot { it.deleted || it.isManual }.maxByOrNull { it.end } }
+    val justFinished = last != null && now - last.end in 0L..15_000L &&
+        !(state.timer.phase == Phase.FOCUS && state.timer.status == TimerStatus.RUNNING)
+    fun duration(seconds: Long): String = when {
+        seconds == 0L -> if (english) "0 min" else "0 分钟"
+        !english -> formatDuration(seconds)
+        seconds >= 3600 -> "${seconds / 3600}h ${seconds / 60 % 60}m"
+        seconds >= 60 -> "${seconds / 60} min"
+        else -> "${seconds}s"
+    }
+    val goal = progress.fraction
+    val detail = when {
+        justFinished -> (if (english) "Session " else "本次 ") + duration(requireNotNull(last).seconds)
+        goal == null -> ""
+        else -> {
+            val label = if (progress.weekly) {
+                if (english) "Weekly goal" else "本周目标"
+            } else if (english) "Daily goal" else "今日目标"
+            "$label ${progress.percent}%"
+        }
+    }
+    Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text((if (english) "Today " else "今日专注 ") + duration(progress.todaySeconds),
+                modifier = Modifier.weight(1f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = colorScheme.onBackground)
+            if (detail.isNotEmpty()) Text(detail, fontSize = 13.sp, maxLines = 1,
+                color = if (justFinished || goal == 1f) colorScheme.primary else colorScheme.onSurfaceVariantSummary)
+        }
+        if (goal != null) LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(4.dp), progress = goal)
     }
 }

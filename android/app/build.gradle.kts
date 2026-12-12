@@ -12,8 +12,8 @@ android {
         applicationId = "com.pomodorotimer.focus"
         minSdk = 26
         targetSdk = 36
-        versionCode = 50
-        versionName = "1.5.0"
+        versionCode = 52
+        versionName = "1.5.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

@@ -77,6 +77,7 @@ object StateCodec {
         put("status", t.status.name.lowercase())
         put("duration", t.duration)
         put("elapsed", t.elapsed)
+        if (t.elapsedRemainderMs != 0L) put("elapsedRemainderMs", t.elapsedRemainderMs)
         put("startedAt", t.startedAt ?: JSONObject.NULL)
         put("createdAt", t.createdAt)
         put("device", t.device)
@@ -95,6 +96,7 @@ object StateCodec {
         },
         duration = o.optLong("duration", 1500),
         elapsed = o.optLong("elapsed", 0),
+        elapsedRemainderMs = o.optLong("elapsedRemainderMs", 0).coerceIn(0L, 999L),
         startedAt = if (o.isNull("startedAt")) null else o.optLong("startedAt"),
         createdAt = o.optLong("createdAt", 0),
         device = o.optString("device"),
