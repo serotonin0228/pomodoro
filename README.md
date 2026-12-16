@@ -39,7 +39,17 @@ From v1.4.0 onward, use **Settings → About → Check for updates** to install 
 
 - **Statistics.** Review focus time, activity by hour, streaks, and goals by day, week, month, or a custom date range. Filter history by day or timer mode and delete individual records.
 - **Focus calendar.** Each day gets progressively darker as its focus time increases, reaching the deepest shade at 12 hours. Tap a date to review its records.
-- **Three widgets.** Add the focus timer, monthly calendar, or statistics card from Android’s widget picker. The statistics card shows today’s total, this week’s total, and daily bars for the current week.
+
+Add Pomodoro from your launcher’s widget picker. Long press and drag the resize handles to change the layout. The launcher determines the actual grid size.
+
+| Widget | Default grid | Content |
+| --- | --- | --- |
+| Focus timer | 2 × 1 | Start, pause, or resume. Choose the mode, task, or today’s time as the heading. |
+| Daily focus | 2 × 2 | Show today’s time, weekly time, or session count, with goal progress when space allows. |
+| Focus statistics | 4 × 2 | Compare two metrics and seven daily bars. Compact layouts keep the primary metric. |
+| Focus calendar | 4 × 3 | See the monthly heatmap, or the previous and current weeks in a shorter layout. |
+
+Open **Settings → Appearance → Home screen widgets** to preview and save content, theme, and background transparency for each widget. At 100% transparency, the text, charts, and controls remain visible. Launchers that support reconfiguration also offer editing on long press.
 
 <p align="center">
   <a href="docs/screenshots/android/statistics.png"><img src="docs/screenshots/android/statistics.png" alt="Focus statistics" width="228"></a>

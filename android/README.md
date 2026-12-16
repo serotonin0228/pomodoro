@@ -29,7 +29,7 @@ gradle :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 | `app/src/main/java/com/pomodorotimer/app/data` | 本机账号工作区、REST 同步、音乐目录和缓存 |
 | `app/src/main/java/com/pomodorotimer/app/service` | 计时及媒体服务、提醒和通知操作 |
 | `app/src/main/java/com/pomodorotimer/app/focus` | 应用限制规则及辅助功能服务 |
-| `app/src/main/java/com/pomodorotimer/app/widget` | 桌面计时、当月日历及本周统计 |
+| `app/src/main/java/com/pomodorotimer/app/widget` | 桌面计时、今日专注、统计、日历及独立外观设置 |
 | `app/src/main/java/com/pomodorotimer/app/update` | 检查版本、校验和安装更新 |
 | `app/src/test` | Android JVM 单元测试 |
 | `app/src/androidTest` | Android 模拟器和真机 UI 测试 |
