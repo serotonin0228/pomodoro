@@ -68,6 +68,7 @@ fun SettingsScreen(
     onCheckUpdates: () -> Unit,
     onAbout: () -> Unit,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val settings = controller.state.settings
     val text = LocalUiText.current
 
@@ -223,6 +224,13 @@ fun SettingsScreen(
         item { SettingsHeading(text.sectionAppearance) }
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
+                ArrowPreference(
+                    title = if (settings.language == Language.EN) "Home screen widgets" else "桌面小组件",
+                    startAction = { PreferenceIcon(OutlineIcons.Calendar) },
+                    onClick = {
+                        context.startActivity(android.content.Intent(context, com.pomodorotimer.app.widget.WidgetConfigActivity::class.java))
+                    },
+                )
                 SwitchPreference(
                     title = if (settings.language == Language.EN) "Keep timer screen awake" else "计时页面保持常亮",
                     startAction = { PreferenceIcon(OutlineIcons.Clock) },

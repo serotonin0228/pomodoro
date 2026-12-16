@@ -5,4 +5,5 @@
     <string name="widget_preview_start">开始</string>
     <string name="widget_stats_today_label">今日专注</string>
     <string name="widget_stats_week_label">本周专注</string>
+    <string name="widget_focus_today">今日专注</string>
 </resources>

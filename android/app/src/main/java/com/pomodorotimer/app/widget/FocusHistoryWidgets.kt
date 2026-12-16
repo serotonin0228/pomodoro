@@ -1,184 +1,151 @@
 package com.pomodorotimer.app.widget
 
 import android.app.PendingIntent
-import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.view.View
 import android.widget.RemoteViews
 import androidx.core.graphics.ColorUtils
 import com.pomodorotimer.app.MainActivity
 import com.pomodorotimer.app.R
-import com.pomodorotimer.app.data.WorkspaceStore
-import com.pomodorotimer.app.domain.Clock
-import com.pomodorotimer.app.domain.Language
-import com.pomodorotimer.app.domain.StatisticsPeriod
-import com.pomodorotimer.app.domain.dailyTotals
+import com.pomodorotimer.app.domain.GoalType
 import com.pomodorotimer.app.domain.focusCalendarIntensity
-import com.pomodorotimer.app.domain.statisticsDays
 import java.time.DayOfWeek
-import java.time.Instant
-import java.time.LocalDate
-import java.time.YearMonth
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.time.format.TextStyle
 import java.util.Locale
 
-class FocusCalendarWidget : AppWidgetProvider() {
-    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) =
-        refreshHistoryWidgets(context, manager, calendarIds = ids)
+private fun WidgetData.history(layout: Int): RemoteViews = RemoteViews(context.packageName, layout).apply {
+    val open = Intent(context, MainActivity::class.java).setAction(MainActivity.ACTION_OPEN_STATS)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+    setOnClickPendingIntent(android.R.id.background, PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE))
 }
 
-class FocusStatsWidget : AppWidgetProvider() {
-    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) =
-        refreshHistoryWidgets(context, manager, statsIds = ids)
-}
+private fun WidgetData.weekday(day: DayOfWeek) = (if (en) "MTWTFSS" else "一二三四五六日")[day.ordinal].toString()
 
-internal fun refreshWorkspaceWidgets(context: Context) {
-    runCatching { TimerWidget.refresh(context) }
-    runCatching {
-        val manager = AppWidgetManager.getInstance(context)
-        refreshHistoryWidgets(
-            context,
-            manager,
-            calendarIds = manager.getAppWidgetIds(ComponentName(context, FocusCalendarWidget::class.java)),
-            statsIds = manager.getAppWidgetIds(ComponentName(context, FocusStatsWidget::class.java)),
-        )
-    }
-}
-
-private fun refreshHistoryWidgets(
-    context: Context,
-    manager: AppWidgetManager,
-    calendarIds: IntArray = intArrayOf(),
-    statsIds: IntArray = intArrayOf(),
-) {
-    if (calendarIds.isEmpty() && statsIds.isEmpty()) return
-
-    val state = WorkspaceStore(context).loadActive()?.state
-    val english = state?.settings?.language?.let { it == Language.EN }
-        ?: (context.resources.configuration.locales[0].language != "zh")
-    val locale = if (english) Locale.ENGLISH else Locale.SIMPLIFIED_CHINESE
-    val today = Instant.ofEpochMilli(Clock.now()).atZone(ZoneId.systemDefault()).toLocalDate()
-    val totals = dailyTotals(state?.records.orEmpty())
-    val accent = context.getColor(R.color.widget_accent)
-    val surface = context.getColor(R.color.widget_surface)
-    val quiet = context.getColor(R.color.widget_quiet_surface)
-    val openStats = PendingIntent.getActivity(
-        context,
-        0,
-        Intent(context, MainActivity::class.java)
-            .setAction(MainActivity.ACTION_OPEN_STATS)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-    )
-    fun duration(seconds: Long): String {
-        if (seconds in 1..59) return if (english) "${seconds}s" else "${seconds} 秒"
-        val minutes = seconds / 60
-        val hours = minutes / 60
-        return if (hours == 0L) {
-            if (english) "${minutes}m" else "${minutes} 分钟"
-        } else {
-            if (english) "${hours}h ${minutes % 60}m" else "${hours} 小时 ${minutes % 60} 分"
-        }
-    }
-    fun weekday(day: DayOfWeek): String =
-        if (english) day.getDisplayName(TextStyle.SHORT, locale)
-        else "一二三四五六日"[day.ordinal].toString()
-
-    if (calendarIds.isNotEmpty()) {
-        val month = YearMonth.from(today)
-        val first = month.atDay(1)
-        val weekdayOffset = first.dayOfWeek.ordinal
-        val weekCount = (weekdayOffset + month.lengthOfMonth() + 6) / 7
-        val monthLabel = first.format(DateTimeFormatter.ofPattern(if (english) "MMMM yyyy" else "yyyy 年 M 月", locale))
-        val view = RemoteViews(context.packageName, R.layout.focus_calendar_widget)
-        view.setTextViewText(R.id.calendar_widget_month, monthLabel)
-        view.setOnClickPendingIntent(android.R.id.background, openStats)
-        view.removeAllViews(R.id.calendar_widget_grid)
-
-        val weekdayRow = RemoteViews(context.packageName, R.layout.widget_calendar_row)
-        for (day in DayOfWeek.values()) {
-            weekdayRow.addView(R.id.widget_calendar_row, calendarCell(context, weekday(day)))
-        }
-        view.addView(R.id.calendar_widget_grid, weekdayRow)
-
-        val shades = mutableMapOf<Int, Bitmap>()
-        repeat(weekCount) { week ->
-            val row = RemoteViews(context.packageName, R.layout.widget_calendar_row)
-            repeat(7) { column ->
-                val day = week * 7 + column - weekdayOffset + 1
-                val cell = if (day in 1..month.lengthOfMonth()) {
-                    val date = month.atDay(day)
-                    val seconds = totals[date.toString()] ?: 0L
-                    val shade = if (seconds > 0) ColorUtils.blendARGB(surface, accent, focusCalendarIntensity(seconds)) else quiet
-                    calendarCell(context, day.toString()).apply {
-                        val fill = shades.getOrPut(shade) { calendarShade(shade) }
-                        setImageViewBitmap(R.id.widget_calendar_shade, fill)
-                        val foreground = if (ColorUtils.calculateLuminance(shade) > 0.179) Color.BLACK else Color.WHITE
-                        setTextColor(R.id.widget_calendar_label, foreground)
-                        setContentDescription(R.id.widget_calendar_label, "$date, ${duration(seconds)}")
-                    }
-                } else {
-                    calendarCell(context, "")
-                }
-                row.addView(R.id.widget_calendar_row, cell)
-            }
-            view.addView(R.id.calendar_widget_grid, row)
-        }
-        manager.updateAppWidget(calendarIds, view)
-    }
-
-    if (statsIds.isNotEmpty()) {
-        val week = statisticsDays(today, StatisticsPeriod.WEEK, 0)
-        val seconds = week.map { totals[it.toString()] ?: 0L }
-        val view = RemoteViews(context.packageName, R.layout.focus_stats_widget)
-        view.setOnClickPendingIntent(android.R.id.background, openStats)
-        view.setTextViewText(R.id.widget_stats_today_label, if (english) "Today" else "今日专注")
-        view.setTextViewText(R.id.widget_stats_today, duration(totals[today.toString()] ?: 0L))
-        view.setTextViewText(R.id.widget_stats_week_label, if (english) "This week" else "本周专注")
-        view.setTextViewText(R.id.widget_stats_week, duration(seconds.sum()))
-        view.setImageViewBitmap(R.id.widget_stats_chart, weekChart(seconds, accent, quiet))
-        view.setContentDescription(
-            R.id.widget_stats_chart,
-            week.zip(seconds).joinToString(", ") { (date, value) -> "${weekday(date.dayOfWeek)} ${duration(value)}" },
-        )
-        view.removeAllViews(R.id.widget_stats_days)
-        week.forEach { date ->
-            view.addView(R.id.widget_stats_days, calendarCell(context, weekday(date.dayOfWeek)))
-        }
-        manager.updateAppWidget(statsIds, view)
-    }
-}
-
-private fun calendarCell(context: Context, label: String): RemoteViews =
-    RemoteViews(context.packageName, R.layout.widget_calendar_day).apply {
+private fun Context.cell(label: String, color: Int): RemoteViews =
+    RemoteViews(packageName, R.layout.widget_calendar_day).apply {
         setTextViewText(R.id.widget_calendar_label, label)
+        setTextColor(R.id.widget_calendar_label, color)
     }
 
-private fun calendarShade(color: Int): Bitmap {
-    val bitmap = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+internal fun WidgetData.calendarView(space: Space, panel: Panel, style: Style, palette: Palette): RemoteViews {
+    val view = history(R.layout.focus_calendar_widget)
+    val short = panel == Panel.FORTNIGHT || style.content == 1
+    val dates = calendarDates(today, short)
+    val label = if (short) words("近两周", "Two weeks") else
+        today.format(DateTimeFormatter.ofPattern(if (en) "MMMM yyyy" else "yyyy年M月", Locale.ENGLISH))
+    val total = dates.filterNotNull().sumOf { totals[it.toString()] ?: 0L }
+    view.setTextViewText(R.id.calendar_widget_month, label)
+    view.setTextColor(R.id.calendar_widget_month, palette.text)
+    view.setViewVisibility(R.id.widget_detail, if (style.detail && space.height >= 210) View.VISIBLE else View.GONE)
+    view.setTextViewText(R.id.widget_detail, words("累计专注  ", "Total  ") + duration(total))
+    view.setTextColor(R.id.widget_detail, palette.label)
+    view.removeAllViews(R.id.calendar_widget_grid)
+    fun row() = RemoteViews(context.packageName, R.layout.widget_calendar_row)
+    val header = row()
+    for (day in DayOfWeek.values()) {
+        header.addView(R.id.widget_calendar_row, context.cell(weekday(day), palette.label))
+    }
+    view.addView(R.id.calendar_widget_grid, header)
+    val shades = mutableMapOf<Pair<Int, Boolean>, Bitmap>()
+    dates.chunked(7).forEach { week ->
+        val row = row()
+        week.forEach { date ->
+            val cell = if (date == null) context.cell("", palette.label) else {
+                val seconds = totals[date.toString()] ?: 0L
+                val shade = if (seconds > 0) ColorUtils.blendARGB(palette.quiet, palette.accent,
+                    focusCalendarIntensity(seconds)) else palette.quiet
+                val foreground = if (ColorUtils.calculateLuminance(shade) > 0.179) Color.BLACK else Color.WHITE
+                context.cell(date.dayOfMonth.toString(), foreground).apply {
+                    val fill = shades.getOrPut(shade to (date == today)) {
+                        calendarShade(shade, if (date == today) palette.accent else null)
+                    }
+                    setImageViewBitmap(R.id.widget_calendar_shade, fill)
+                    setContentDescription(R.id.widget_calendar_label, "$date, ${duration(seconds)}")
+                }
+            }
+            row.addView(R.id.widget_calendar_row, cell)
+        }
+        view.addView(R.id.calendar_widget_grid, row)
+    }
+    return view
+}
+
+internal fun WidgetData.statsView(space: Space, panel: Panel, style: Style, palette: Palette): RemoteViews {
+    val chart = panel == Panel.WEEK
+    val view = history(if (chart) R.layout.focus_stats_widget else R.layout.focus_today_widget)
+    val metrics = listOf(
+        words("今日专注", "Today") to duration(days[today.dayOfWeek.ordinal]),
+        words("本周专注", "This week") to duration(days.sum()),
+        words("今日次数", "Sessions") to words("${count}次", count.toString()),
+    )
+    val (label, number) = metrics[style.content]
+    view.setTextViewText(R.id.widget_stats_today_label, label)
+    view.setTextViewText(R.id.widget_stats_today, number)
+    view.setTextColor(R.id.widget_stats_today_label, palette.label)
+    view.setTextColor(R.id.widget_stats_today, palette.text)
+    val target = progress
+    val goal = if (state.settings.goalType == GoalType.WEEKLY_MINUTES) words("本周目标", "Weekly goal")
+        else words("今日目标", "Daily goal")
+    val secondary = metrics[if (style.content == 0) 1 else 0]
+    val detail = if (target != null) "$goal  $target%" else "${secondary.first}  ${secondary.second}"
+    view.setTextViewText(R.id.widget_detail, detail)
+    view.setTextColor(R.id.widget_detail, palette.label)
+    val showDetail = style.detail && if (chart) space.height >= 154 && target != null else space.height >= 94
+    view.setViewVisibility(R.id.widget_detail, if (showDetail) View.VISIBLE else View.GONE)
+    if (!chart) {
+        view.setProgressBar(R.id.widget_progress, 100, (target ?: 0).coerceIn(0, 100), false)
+        view.setViewVisibility(R.id.widget_progress, if (showDetail && target != null) View.VISIBLE else View.GONE)
+        return view
+    }
+    view.setTextViewText(R.id.widget_stats_week_label, secondary.first)
+    view.setTextViewText(R.id.widget_stats_week, secondary.second)
+    view.setTextColor(R.id.widget_stats_week_label, palette.label)
+    view.setTextColor(R.id.widget_stats_week, palette.text)
+    view.setImageViewBitmap(R.id.widget_stats_chart, weekChart(days, palette, today.dayOfWeek.ordinal))
+    view.setContentDescription(R.id.widget_stats_chart, week.zip(days).joinToString(", ") { (date, value) ->
+        "$date ${duration(value)}"
+    })
+    view.removeAllViews(R.id.widget_stats_days)
+    week.forEach { date ->
+        view.addView(R.id.widget_stats_days, context.cell(weekday(date.dayOfWeek),
+            if (date == today) palette.accent else palette.label))
+    }
+    return view
+}
+
+private fun calendarShade(color: Int, stroke: Int?): Bitmap {
+    val bitmap = Bitmap.createBitmap(56, 56, Bitmap.Config.ARGB_8888)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
-    Canvas(bitmap).drawRoundRect(0f, 0f, 32f, 32f, 7f, 7f, paint)
+    val canvas = Canvas(bitmap)
+    canvas.drawRoundRect(0f, 0f, 56f, 56f, 13f, 13f, paint)
+    if (stroke != null) {
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 4f
+        paint.color = stroke
+        canvas.drawRoundRect(2f, 2f, 54f, 54f, 11f, 11f, paint)
+    }
     return bitmap
 }
 
-private fun weekChart(seconds: List<Long>, accent: Int, quiet: Int): Bitmap {
-    val bitmap = Bitmap.createBitmap(280, 64, Bitmap.Config.ARGB_8888)
+private fun weekChart(seconds: List<Long>, palette: Palette, today: Int): Bitmap {
+    val bitmap = Bitmap.createBitmap(420, 120, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     val max = maxOf(seconds.max(), 60L)
     seconds.forEachIndexed { index, value ->
-        val left = index * 40f + 9f
-        val height = (64f * value / max).coerceAtLeast(3f)
-        paint.color = if (value > 0) accent else quiet
-        canvas.drawRoundRect(left, 64f - height, left + 22f, 64f, 6f, 6f, paint)
+        val left = index * 60f + 15f
+        val height = (120f * value / max).coerceAtLeast(6f)
+        paint.color = when {
+            value == 0L -> palette.quiet
+            index == today -> palette.accent
+            else -> ColorUtils.blendARGB(palette.quiet, palette.accent, 0.65f)
+        }
+        canvas.drawRoundRect(left, 120f - height, left + 30f, 120f, 9f, 9f, paint)
     }
     return bitmap
 }

@@ -1,0 +1,74 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+    <ImageView
+        android:id="@+id/widget_backdrop"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:src="@drawable/widget_background"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY" />
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:id="@+id/widget_content"
+        android:padding="12dp"
+        android:gravity="center_vertical">
+        <TextView
+            android:id="@+id/widget_stats_today_label"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:textColor="@color/widget_label"
+            android:textSize="12sp"
+            android:text="@string/widget_stats_today_label"
+            android:autoSizeTextType="uniform"
+            android:autoSizeStepGranularity="1sp"
+            android:autoSizeMinTextSize="10sp"
+            android:autoSizeMaxTextSize="12sp" />
+        <TextView
+            android:id="@+id/widget_stats_today"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:textColor="@color/widget_text"
+            android:textSize="32sp"
+            android:fontFamily="sans-serif-medium"
+            android:text="@string/widget_default_time"
+            android:autoSizeTextType="uniform"
+            android:autoSizeStepGranularity="1sp"
+            android:autoSizeMinTextSize="10sp"
+            android:autoSizeMaxTextSize="32sp"
+            android:layout_marginTop="4dp" />
+        <TextView
+            android:id="@+id/widget_detail"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:textColor="@color/widget_label"
+            android:textSize="12sp"
+            android:layout_marginTop="4dp"
+            android:autoSizeTextType="uniform"
+            android:autoSizeStepGranularity="1sp"
+            android:autoSizeMinTextSize="10sp"
+            android:autoSizeMaxTextSize="13sp" />
+        <ProgressBar
+            android:id="@+id/widget_progress" style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="5dp"
+            android:layout_marginTop="6dp"
+            android:progressDrawable="@drawable/widget_progress"
+            android:progressTint="@color/widget_accent"
+            android:indeterminate="false"
+            android:max="100"
+            android:progress="0" />
+    </LinearLayout>
+</FrameLayout>

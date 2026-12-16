@@ -1,0 +1,35 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="210dp" android:height="115dp"
+    android:viewportWidth="210" android:viewportHeight="115">
+    <path android:fillColor="@color/widget_quiet_surface" android:pathData="M7,2h16q4,0 4,4v11q0,4 -4,4h-16q-4,0 -4,-4v-11q0,-4 4,-4z" />
+    <path android:fillColor="@color/widget_quiet_surface" android:pathData="M37,2h16q4,0 4,4v11q0,4 -4,4h-16q-4,0 -4,-4v-11q0,-4 4,-4z" />
+    <path android:fillColor="@color/widget_accent" android:pathData="M67,2h16q4,0 4,4v11q0,4 -4,4h-16q-4,0 -4,-4v-11q0,-4 4,-4z" />
+    <path android:fillColor="@color/widget_accent" android:pathData="M97,2h16q4,0 4,4v11q0,4 -4,4h-16q-4,0 -4,-4v-11q0,-4 4,-4z" />
+    <path android:fillColor="@color/widget_accent" android:pathData="M127,2h16q4,0 4,4v11q0,4 -4,4h-16q-4,0 -4,-4v-11q0,-4 4,-4z" />
+    <path android:fillColor="@color/widget_quiet_surface" android:pathData="M157,2h16q4,0 4,4v11q0,4 -4,4h-16q-4,0 -4,-4v-11q0,-4 4,-4z" />
+    <path android:fillColor="@color/widget_quiet_surface" android:pathData="M187,2h16q4,0 4,4v11q0,4 -4,4h-16q-4,0 -4,-4v-11q0,-4 4,-4z" />
+    <path android:fillColor="@color/widget_accent" android:pathData="M7,25h16q4,0 4,4v11q0,4 -4,4h-16q-4,0 -4,-4v-11q0,-4 4,-4z" />
+    <path android:fillColor="@color/widget_accent" android:pathData="M37,25h16q4,0 4,4v11q0,4 -4,4h-16q-4,0 -4,-4v-11q0,-4 4,-4z" />
+    <path android:fillColor="@color/widget_accent" android:pathData="M67,25h16q4,0 4,4v11q0,4 -4,4h-16q-4,0 -4,-4v-11q0,-4 4,-4z" />
+    <path android:fillColor="@color/widget_quiet_surface" android:pathData="M97,25h16q4,0 4,4v11q0,4 -4,4h-16q-4,0 -4,-4v-11q0,-4 4,-4z" />
+    <path android:fillColor="@color/widget_quiet_surface" android:pathData="M127,25h16q4,0 4,4v11q0,4 -4,4h-16q-4,0 -4,-4v-11q0,-4 4,-4z" />
+    <path android:fillColor="@color/widget_accent" android:pathData="M157,25h16q4,0 4,4v11q0,4 -4,4h-16q-4,0 -4,-4v-11q0,-4 4,-4z" />
+    <path android:fillColor="@color/widget_accent" android:pathData="M187,25h16q4,0 4,4v11q0,4 -4,4h-16q-4,0 -4,-4v-11q0,-4 4,-4z" />
+    <path android:fillColor="@color/widget_accent" android:pathData="M7,48h16q4,0 4,4v11q0,4 -4,4h-16q-4,0 -4,-4v-11q0,-4 4,-4z" />
+    <path android:fillColor="@color/widget_quiet_surface" android:pathData="M37,48h16q4,0 4,4v11q0,4 -4,4h-16q-4,0 -4,-4v-11q0,-4 4,-4z" />
+    <path android:fillColor="@color/widget_quiet_surface" android:pathData="M67,48h16q4,0 4,4v11q0,4 -4,4h-16q-4,0 -4,-4v-11q0,-4 4,-4z" />
+    <path android:fillColor="@color/widget_accent" android:pathData="M97,48h16q4,0 4,4v11q0,4 -4,4h-16q-4,0 -4,-4v-11q0,-4 4,-4z" />
+    <path android:fillColor="@color/widget_accent" android:pathData="M127,48h16q4,0 4,4v11q0,4 -4,4h-16q-4,0 -4,-4v-11q0,-4 4,-4z" />
+    <path android:fillColor="@color/widget_accent" android:pathData="M157,48h16q4,0 4,4v11q0,4 -4,4h-16q-4,0 -4,-4v-11q0,-4 4,-4z" />
+    <path android:fillColor="@color/widget_quiet_surface" android:pathData="M187,48h16q4,0 4,4v11q0,4 -4,4h-16q-4,0 -4,-4v-11q0,-4 4,-4z" />
+    <path android:fillColor="@color/widget_quiet_surface" android:pathData="M7,71h16q4,0 4,4v11q0,4 -4,4h-16q-4,0 -4,-4v-11q0,-4 4,-4z" />
+    <path android:fillColor="@color/widget_accent" android:pathData="M37,71h16q4,0 4,4v11q0,4 -4,4h-16q-4,0 -4,-4v-11q0,-4 4,-4z" />
+    <path android:fillColor="@color/widget_accent" android:pathData="M67,71h16q4,0 4,4v11q0,4 -4,4h-16q-4,0 -4,-4v-11q0,-4 4,-4z" />
+    <path android:fillColor="@color/widget_accent" android:pathData="M97,71h16q4,0 4,4v11q0,4 -4,4h-16q-4,0 -4,-4v-11q0,-4 4,-4z" />
+    <path android:fillColor="@color/widget_quiet_surface" android:pathData="M127,71h16q4,0 4,4v11q0,4 -4,4h-16q-4,0 -4,-4v-11q0,-4 4,-4z" />
+    <path android:fillColor="@color/widget_quiet_surface" android:pathData="M157,71h16q4,0 4,4v11q0,4 -4,4h-16q-4,0 -4,-4v-11q0,-4 4,-4z" />
+    <path android:fillColor="@color/widget_accent" android:pathData="M187,71h16q4,0 4,4v11q0,4 -4,4h-16q-4,0 -4,-4v-11q0,-4 4,-4z" />
+    <path android:fillColor="@color/widget_accent" android:pathData="M7,94h16q4,0 4,4v11q0,4 -4,4h-16q-4,0 -4,-4v-11q0,-4 4,-4z" />
+    <path android:fillColor="@color/widget_accent" android:pathData="M37,94h16q4,0 4,4v11q0,4 -4,4h-16q-4,0 -4,-4v-11q0,-4 4,-4z" />
+    <path android:fillColor="@color/widget_quiet_surface" android:pathData="M67,94h16q4,0 4,4v11q0,4 -4,4h-16q-4,0 -4,-4v-11q0,-4 4,-4z" />
+</vector>

@@ -73,6 +73,19 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/timer_widget_info" />
         </receiver>
 
+        <activity android:name=".widget.WidgetConfigActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <receiver android:name=".widget.FocusTodayWidget" android:exported="false" android:label="@string/widget_focus_today">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/focus_today_widget_info" />
+        </receiver>
+
         <receiver android:name=".widget.FocusStatsWidget" android:exported="false" android:label="@string/widget_focus_stats">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

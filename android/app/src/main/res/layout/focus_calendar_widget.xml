@@ -1,27 +1,63 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@drawable/widget_background"
-    android:orientation="vertical"
-    android:padding="12dp">
-
-    <TextView
-        android:id="@+id/calendar_widget_month"
+    android:layout_height="match_parent">
+    <ImageView
+        android:id="@+id/widget_backdrop"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:fontFamily="sans-serif-medium"
-        android:includeFontPadding="false"
-        android:maxLines="1"
-        android:text="@string/widget_focus_calendar"
-        android:textColor="@color/widget_text"
-        android:textSize="16sp" />
-
+        android:layout_height="match_parent"
+        android:src="@drawable/widget_background"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY" />
     <LinearLayout
-        android:id="@+id/calendar_widget_grid"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_marginTop="6dp"
-        android:layout_weight="1"
-        android:orientation="vertical" />
-</LinearLayout>
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:id="@+id/widget_content"
+        android:padding="12dp"
+        android:gravity="center_vertical">
+        <TextView
+            android:id="@+id/calendar_widget_month"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:textColor="@color/widget_text"
+            android:textSize="16sp"
+            android:fontFamily="sans-serif-medium"
+            android:text="@string/widget_focus_calendar"
+            android:autoSizeTextType="uniform"
+            android:autoSizeStepGranularity="1sp"
+            android:autoSizeMinTextSize="10sp"
+            android:autoSizeMaxTextSize="16sp" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:orientation="vertical"
+            android:id="@+id/calendar_widget_grid"
+            android:layout_weight="1"
+            android:layout_marginTop="4dp">
+            <ImageView
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="no"
+                android:src="@drawable/widget_preview_month" />
+        </LinearLayout>
+        <TextView
+            android:id="@+id/widget_detail"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:textColor="@color/widget_label"
+            android:textSize="12sp"
+            android:layout_marginTop="4dp"
+            android:visibility="gone"
+            android:autoSizeTextType="uniform"
+            android:autoSizeStepGranularity="1sp"
+            android:autoSizeMinTextSize="10sp"
+            android:autoSizeMaxTextSize="13sp" />
+    </LinearLayout>
+</FrameLayout>

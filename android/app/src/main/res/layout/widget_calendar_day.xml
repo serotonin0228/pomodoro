@@ -20,5 +20,6 @@
         android:includeFontPadding="false"
         android:maxLines="1"
         android:textColor="@color/widget_label"
+        android:autoSizeTextType="uniform" android:autoSizeMinTextSize="7sp" android:autoSizeMaxTextSize="12sp" android:autoSizeStepGranularity="1sp"
         android:textSize="11sp" />
 </FrameLayout>
